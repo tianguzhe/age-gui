@@ -1,0 +1,185 @@
+import AppKit
+import Observation
+import UniformTypeIdentifiers
+
+@MainActor
+@Observable
+final class AppState {
+    var operation: ArchiveOperation = .encrypt
+    var inputs: [URL] = []
+    var recipient = ""
+    var identityURL: URL?
+    var outputFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory())
+    var outputName = "archive.tar.zst.age"
+    var progress = 0.0
+    var phase = "等待文件"
+    var errorMessage: String?
+    var resultMessage: String?
+    var isRunning = false
+    var isDropTargeted = false
+
+    private let pipeline = ArchivePipeline()
+
+    var outputURL: URL { outputFolder.appendingPathComponent(outputName) }
+
+    var extractionURL: URL? {
+        guard let archiveURL = inputs.first else { return nil }
+        let filename = archiveURL.lastPathComponent
+        let folderName: String = if filename.hasSuffix(".tar.zst.age") {
+            String(filename.dropLast(".tar.zst.age".count))
+        } else if filename.hasSuffix(".age") {
+            String(filename.dropLast(".age".count))
+        } else {
+            archiveURL.deletingPathExtension().lastPathComponent
+        }
+        return outputFolder.appendingPathComponent(folderName.isEmpty ? "archive" : folderName)
+    }
+
+    var operationTitle: String { operation == .encrypt ? "打包加密" : "解密解压" }
+
+    func setOperation(_ operation: ArchiveOperation) {
+        guard !isRunning else { return }
+        self.operation = operation
+        inputs.removeAll()
+        errorMessage = nil
+        resultMessage = nil
+        phase = "等待文件"
+    }
+
+    func addFiles(_ urls: [URL]) {
+        let filtered = urls.filter(\.isFileURL)
+        if operation == .decrypt {
+            inputs = Array(filtered.prefix(1))
+        } else {
+            for url in filtered where !inputs.contains(url) {
+                inputs.append(url)
+            }
+        }
+        errorMessage = nil
+        resultMessage = nil
+    }
+
+    func removeInput(_ url: URL) {
+        inputs.removeAll { $0 == url }
+    }
+
+    func chooseOutputFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "选择输出目录"
+        if panel.runModal() == .OK, let url = panel.url {
+            outputFolder = url
+        }
+    }
+
+    func chooseIdentityFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "选择 age 私钥"
+        if panel.runModal() == .OK {
+            identityURL = panel.url
+        }
+    }
+
+    func start() {
+        guard !isRunning else { return }
+        errorMessage = nil
+        resultMessage = nil
+        do {
+            switch operation {
+            case .encrypt:
+                guard !inputs.isEmpty else { throw AgeGUIError.noInputs }
+                guard recipient.hasPrefix("age1"), recipient.count > 20 else { throw AgeGUIError.invalidRecipient }
+                guard !FileManager.default.fileExists(atPath: outputURL.path) else {
+                    throw AgeGUIError.outputAlreadyExists(outputURL)
+                }
+            case .decrypt:
+                guard inputs.count == 1, let identityURL else { throw AgeGUIError.invalidIdentity }
+                guard FileManager.default.fileExists(atPath: inputs[0].path) else { throw AgeGUIError.noInputs }
+                guard FileManager.default.fileExists(atPath: identityURL.path) else { throw AgeGUIError.invalidIdentity }
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: outputFolder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                    throw AgeGUIError.invalidOutputFolder
+                }
+                guard let extractionURL, !FileManager.default.fileExists(atPath: extractionURL.path) else {
+                    throw AgeGUIError.outputAlreadyExists(extractionURL ?? outputFolder)
+                }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+
+        isRunning = true
+        progress = 0
+        phase = "准备中"
+        let inputSnapshot = inputs
+        let recipientSnapshot = recipient
+        let identitySnapshot = identityURL
+        let operationSnapshot = operation
+        let outputSnapshot = outputURL
+        let extractionSnapshot = extractionURL
+        let pipelineSnapshot = pipeline
+
+        Task {
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    switch operationSnapshot {
+                    case .encrypt:
+                        try pipelineSnapshot.run(
+                            inputs: inputSnapshot,
+                            recipient: recipientSnapshot,
+                            outputURL: outputSnapshot,
+                            progress: { value, message in
+                                Task { @MainActor in
+                                    self.progress = value
+                                    self.phase = message
+                                }
+                            }
+                        )
+                    case .decrypt:
+                        try pipelineSnapshot.extract(
+                            inputURL: inputSnapshot[0],
+                            identityURL: identitySnapshot!,
+                            outputFolder: extractionSnapshot!,
+                            progress: { value, message in
+                                Task { @MainActor in
+                                    self.progress = value
+                                    self.phase = message
+                                }
+                            }
+                        )
+                    }
+                }.value
+                isRunning = false
+                if operationSnapshot == .encrypt {
+                    resultMessage = "已生成 \(result.locationURL.lastPathComponent)，大小 \(ByteCountFormatter.string(fromByteCount: result.byteCount, countStyle: .file))"
+                } else {
+                    resultMessage = "已解压到 \(result.locationURL.path)"
+                }
+                phase = "完成"
+            } catch {
+                isRunning = false
+                if (error as? AgeGUIError) == .cancelled || Task.isCancelled {
+                    phase = "已取消"
+                } else {
+                    errorMessage = error.localizedDescription
+                    phase = "失败"
+                }
+            }
+        }
+    }
+
+    func cancel() {
+        pipeline.cancel()
+    }
+
+    func revealOutput() {
+        let url = operation == .encrypt ? outputURL : (extractionURL ?? outputFolder)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+}
