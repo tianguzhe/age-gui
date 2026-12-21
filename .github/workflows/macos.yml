@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     name: Test and package
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - name: Check out source
