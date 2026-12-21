@@ -59,6 +59,20 @@ final class AppState {
         resultMessage = nil
     }
 
+    func chooseInputFiles() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = operation == .encrypt
+        panel.allowsMultipleSelection = operation == .encrypt
+        panel.prompt = operation == .encrypt ? "添加到归档" : "选择归档"
+        if operation == .decrypt {
+            panel.allowedContentTypes = [.data]
+        }
+        if panel.runModal() == .OK {
+            addFiles(panel.urls)
+        }
+    }
+
     func removeInput(_ url: URL) {
         inputs.removeAll { $0 == url }
     }

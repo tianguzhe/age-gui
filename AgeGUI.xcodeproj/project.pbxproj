@@ -1,0 +1,439 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		6020186A6D4F426D231F92A5 /* ToolLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70B8F7978D1A25A4EB1EE96 /* ToolLocator.swift */; };
+		78B589687A8BDF00016B8523 /* ArchiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 013D071362A923D94280C2A4 /* ArchiveView.swift */; };
+		8620C531AF2F53AABFD51DFC /* ArchivePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC8199E15717571FBF1BBF7B /* ArchivePipeline.swift */; };
+		9B565DEDD3FDAD9EA2D70406 /* AgeGUIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D871D95F4DDF65A19781D4 /* AgeGUIApp.swift */; };
+		A10AF5270FD0E1A583AECD8A /* AgeGUIError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B964F2DC93577D9833E8B7B /* AgeGUIError.swift */; };
+		E8D6003C547DA82F9430DE48 /* AgeGUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F94C3EA2C4E0B57F3BC50AD /* AgeGUITests.swift */; };
+		EC108201F770C726767515D6 /* ArchiveOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F140AD2532A1C8161180399 /* ArchiveOperation.swift */; };
+		F7C3CAC95F2C0D70C7A27429 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D7E3FA2A26419861FAE6872 /* AppState.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		421B1F13F859B36AB78102D6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 34EEA260D036E3DF5D5465E8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 180B99BF33E5D37B602C89AE;
+			remoteInfo = AgeGUI;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		013D071362A923D94280C2A4 /* ArchiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveView.swift; sourceTree = "<group>"; };
+		0F140AD2532A1C8161180399 /* ArchiveOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveOperation.swift; sourceTree = "<group>"; };
+		1D7E3FA2A26419861FAE6872 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		3F94C3EA2C4E0B57F3BC50AD /* AgeGUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeGUITests.swift; sourceTree = "<group>"; };
+		4B964F2DC93577D9833E8B7B /* AgeGUIError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeGUIError.swift; sourceTree = "<group>"; };
+		55E3CEA903A7217E36A0F32D /* AgeGUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AgeGUI.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		66D871D95F4DDF65A19781D4 /* AgeGUIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeGUIApp.swift; sourceTree = "<group>"; };
+		9C6D28B2ED21D6ACFF210689 /* AgeGUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgeGUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F70B8F7978D1A25A4EB1EE96 /* ToolLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolLocator.swift; sourceTree = "<group>"; };
+		FC8199E15717571FBF1BBF7B /* ArchivePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivePipeline.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		2A0B8821F4B5532153FD67BA /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				3F94C3EA2C4E0B57F3BC50AD /* AgeGUITests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		2EA4CC79D7B20191A977C353 = {
+			isa = PBXGroup;
+			children = (
+				565A7E08A8FFF3F3320221F3 /* App */,
+				2A0B8821F4B5532153FD67BA /* Tests */,
+				7C34A3D07BE61BA8710E62DA /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		565A7E08A8FFF3F3320221F3 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				66D871D95F4DDF65A19781D4 /* AgeGUIApp.swift */,
+				4B964F2DC93577D9833E8B7B /* AgeGUIError.swift */,
+				1D7E3FA2A26419861FAE6872 /* AppState.swift */,
+				0F140AD2532A1C8161180399 /* ArchiveOperation.swift */,
+				FC8199E15717571FBF1BBF7B /* ArchivePipeline.swift */,
+				013D071362A923D94280C2A4 /* ArchiveView.swift */,
+				F70B8F7978D1A25A4EB1EE96 /* ToolLocator.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		7C34A3D07BE61BA8710E62DA /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				55E3CEA903A7217E36A0F32D /* AgeGUI.app */,
+				9C6D28B2ED21D6ACFF210689 /* AgeGUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		180B99BF33E5D37B602C89AE /* AgeGUI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0904DF41E54E8EE0D9077F27 /* Build configuration list for PBXNativeTarget "AgeGUI" */;
+			buildPhases = (
+				C6E0B03258B8BDEE329A6768 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AgeGUI;
+			packageProductDependencies = (
+			);
+			productName = AgeGUI;
+			productReference = 55E3CEA903A7217E36A0F32D /* AgeGUI.app */;
+			productType = "com.apple.product-type.application";
+		};
+		2DCC502CD2577650D7F578BA /* AgeGUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9CFF616F8F0FE41F57AF356C /* Build configuration list for PBXNativeTarget "AgeGUITests" */;
+			buildPhases = (
+				003AB725A244F4E8FB50F41E /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3B9E27AED4BDCCBEFFE68546 /* PBXTargetDependency */,
+			);
+			name = AgeGUITests;
+			packageProductDependencies = (
+			);
+			productName = AgeGUITests;
+			productReference = 9C6D28B2ED21D6ACFF210689 /* AgeGUITests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		34EEA260D036E3DF5D5465E8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					180B99BF33E5D37B602C89AE = {
+						ProvisioningStyle = Manual;
+					};
+					2DCC502CD2577650D7F578BA = {
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = 418DAA99EF7DF4C179B1BDDE /* Build configuration list for PBXProject "AgeGUI" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 2EA4CC79D7B20191A977C353;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7C34A3D07BE61BA8710E62DA /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				180B99BF33E5D37B602C89AE /* AgeGUI */,
+				2DCC502CD2577650D7F578BA /* AgeGUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		003AB725A244F4E8FB50F41E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E8D6003C547DA82F9430DE48 /* AgeGUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C6E0B03258B8BDEE329A6768 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9B565DEDD3FDAD9EA2D70406 /* AgeGUIApp.swift in Sources */,
+				A10AF5270FD0E1A583AECD8A /* AgeGUIError.swift in Sources */,
+				F7C3CAC95F2C0D70C7A27429 /* AppState.swift in Sources */,
+				EC108201F770C726767515D6 /* ArchiveOperation.swift in Sources */,
+				8620C531AF2F53AABFD51DFC /* ArchivePipeline.swift in Sources */,
+				78B589687A8BDF00016B8523 /* ArchiveView.swift in Sources */,
+				6020186A6D4F426D231F92A5 /* ToolLocator.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3B9E27AED4BDCCBEFFE68546 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 180B99BF33E5D37B602C89AE /* AgeGUI */;
+			targetProxy = 421B1F13F859B36AB78102D6 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		19958685FA0C905FDCEE52E3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = AgeGUI;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		73046C6ECD37DEE40DFD35C8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = AgeGUI;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A1CC36105FF83FFD2CF806E2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/AgeGUI.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Age GUI";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Age GUI.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.agegui.mac;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		BE83A0EF8C7805E536D752C5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.agegui.mac.tests;
+				PRODUCT_MODULE_NAME = AgeGUITests;
+				PRODUCT_NAME = AgeGUITests;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AgeGUI.app/Contents/MacOS/AgeGUI";
+			};
+			name = Release;
+		};
+		C1A2017A06B8B7EB02544987 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Config/AgeGUI.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Age GUI";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Age GUI.";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.agegui.mac;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		FFFD445B9AB68A5A58ACC58E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.agegui.mac.tests;
+				PRODUCT_MODULE_NAME = AgeGUITests;
+				PRODUCT_NAME = AgeGUITests;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/AgeGUI.app/Contents/MacOS/AgeGUI";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0904DF41E54E8EE0D9077F27 /* Build configuration list for PBXNativeTarget "AgeGUI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1A2017A06B8B7EB02544987 /* Debug */,
+				A1CC36105FF83FFD2CF806E2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		418DAA99EF7DF4C179B1BDDE /* Build configuration list for PBXProject "AgeGUI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73046C6ECD37DEE40DFD35C8 /* Debug */,
+				19958685FA0C905FDCEE52E3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9CFF616F8F0FE41F57AF356C /* Build configuration list for PBXNativeTarget "AgeGUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FFFD445B9AB68A5A58ACC58E /* Debug */,
+				BE83A0EF8C7805E536D752C5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 34EEA260D036E3DF5D5465E8 /* Project object */;
+}
