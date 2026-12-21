@@ -36,6 +36,24 @@ final class AppState {
         return outputFolder.appendingPathComponent(folderName.isEmpty ? "archive" : folderName)
     }
 
+    /// First reason the start button is unavailable, shown next to it; nil when ready.
+    /// Mirrors only the cheap presence checks — `start()` still performs full validation.
+    var startBlocker: String? {
+        if !environmentStatus.allAvailable {
+            let missing = environmentStatus.missingTools.map(\.displayName).joined(separator: "、")
+            return "缺少 \(missing)，请查看环境检测"
+        }
+        switch operation {
+        case .encrypt:
+            if inputs.isEmpty { return "请添加要打包的文件" }
+            if recipient.isEmpty { return "请填写 age 公钥" }
+        case .decrypt:
+            if inputs.count != 1 { return "请选择一个 .age 归档" }
+            if identityURL == nil { return "请选择 age 私钥" }
+        }
+        return nil
+    }
+
     var operationTitle: String { operation == .encrypt ? "打包加密" : "解密解压" }
 
     func setOperation(_ operation: ArchiveOperation) {

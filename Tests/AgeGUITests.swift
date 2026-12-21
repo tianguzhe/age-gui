@@ -70,6 +70,30 @@ final class AgeGUITests: XCTestCase {
         XCTAssertEqual(state.extractionURL?.path, "/Users/mac/Downloads/archive")
     }
 
+    @MainActor
+    func testStartBlockerExplainsWhatIsMissing() {
+        let state = AppState()
+        state.environmentStatus = EnvironmentStatus(tools: ExternalTool.allCases.map {
+            ExternalToolStatus(tool: $0, path: "/usr/bin/\($0.rawValue)")
+        })
+
+        XCTAssertEqual(state.startBlocker, "请添加要打包的文件")
+        state.inputs = [URL(fileURLWithPath: "/tmp/a.txt")]
+        XCTAssertEqual(state.startBlocker, "请填写 age 公钥")
+        state.recipient = "age1example"
+        XCTAssertNil(state.startBlocker)
+
+        state.setOperation(.decrypt)
+        XCTAssertEqual(state.startBlocker, "请选择一个 .age 归档")
+        state.inputs = [URL(fileURLWithPath: "/tmp/a.age")]
+        XCTAssertEqual(state.startBlocker, "请选择 age 私钥")
+        state.identityURL = URL(fileURLWithPath: "/tmp/key.txt")
+        XCTAssertNil(state.startBlocker)
+
+        state.environmentStatus = EnvironmentStatus(tools: [ExternalToolStatus(tool: .age, path: nil)])
+        XCTAssertEqual(state.startBlocker, "缺少 age，请查看环境检测")
+    }
+
     func testExtractionRejectsExistingDestination() throws {
         let ageKeygen = try resolveAgeKeygen()
         let ageKey = temporaryDirectory.appendingPathComponent("key.txt")
