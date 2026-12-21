@@ -15,6 +15,13 @@ final class AgeGUITests: XCTestCase {
         try? FileManager.default.removeItem(at: temporaryDirectory)
     }
 
+    func testEnvironmentCheckContainsRequiredTools() {
+        let status = EnvironmentStatus.current
+
+        XCTAssertEqual(status.tools.map(\.tool), [.tar, .zstd, .age])
+        XCTAssertEqual(status.tools.count, 3)
+    }
+
     func testEncryptAndDecryptRoundTripKeepsRelativePaths() throws {
         let ageKeygen = try resolveAgeKeygen()
         let ageKey = temporaryDirectory.appendingPathComponent("key.txt")

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct ArchiveView: View {
     @Bindable var state: AppState
+    @State private var isEnvironmentPresented = false
 
     var body: some View {
         ZStack {
@@ -55,12 +56,82 @@ struct ArchiveView: View {
 
             Spacer(minLength: 12)
 
-            if state.isRunning {
-                statusBadge(title: state.phase, systemImage: "arrow.triangle.2.circlepath")
-            } else if state.resultMessage != nil {
-                statusBadge(title: "已完成", systemImage: "checkmark.circle.fill")
+            HStack(spacing: 10) {
+                environmentButton
+                if state.isRunning {
+                    statusBadge(title: state.phase, systemImage: "arrow.triangle.2.circlepath")
+                } else if state.resultMessage != nil {
+                    statusBadge(title: "已完成", systemImage: "checkmark.circle.fill")
+                }
             }
         }
+    }
+
+    private var environmentButton: some View {
+        Button {
+            state.refreshEnvironment()
+            isEnvironmentPresented.toggle()
+        } label: {
+            Label("环境检测", systemImage: state.environmentStatus.allAvailable ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .foregroundStyle(state.environmentStatus.allAvailable ? AgePalette.charcoal : AgePalette.terracotta)
+        .popover(isPresented: $isEnvironmentPresented, arrowEdge: .top) {
+            environmentPopover
+        }
+    }
+
+    private var environmentPopover: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("运行环境")
+                    .font(.custom("Georgia", size: 20).weight(.medium))
+                    .foregroundStyle(AgePalette.nearBlack)
+                Text("加密和解密需要以下三个命令行工具。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AgePalette.oliveGray)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(state.environmentStatus.tools) { status in
+                    HStack(spacing: 10) {
+                        Image(systemName: status.isAvailable ? "checkmark.circle.fill" : "xmark.circle.fill")
+                            .foregroundStyle(status.isAvailable ? AgePalette.terracotta : AgePalette.error)
+                        Text(status.tool.displayName)
+                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .foregroundStyle(AgePalette.nearBlack)
+                        Spacer(minLength: 8)
+                        Text(status.path ?? "未找到")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(status.isAvailable ? AgePalette.stoneGray : AgePalette.error)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .padding(.vertical, 8)
+                    if status.id != state.environmentStatus.tools.last?.id {
+                        Divider().overlay(AgePalette.borderCream)
+                    }
+                }
+            }
+
+            Divider().overlay(AgePalette.borderCream)
+
+            HStack(spacing: 8) {
+                Image(systemName: state.environmentStatus.allAvailable ? "checkmark.shield" : "info.circle")
+                    .foregroundStyle(state.environmentStatus.allAvailable ? AgePalette.terracotta : AgePalette.oliveGray)
+                Text(state.environmentStatus.allAvailable ? "环境已就绪，可以开始操作。" : "请安装缺少的工具后重新检测。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AgePalette.oliveGray)
+                Spacer(minLength: 4)
+                Button("重新检测") { state.refreshEnvironment() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
+        }
+        .padding(18)
+        .frame(width: 350)
+        .background(AgePalette.ivory)
     }
 
     private var operationPicker: some View {
@@ -327,7 +398,7 @@ struct ArchiveView: View {
                     .tint(AgePalette.terracotta)
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(state.operation == .encrypt ? (state.inputs.isEmpty || state.recipient.isEmpty) : (state.inputs.count != 1 || state.identityURL == nil))
+                    .disabled(!state.environmentStatus.allAvailable || (state.operation == .encrypt ? (state.inputs.isEmpty || state.recipient.isEmpty) : (state.inputs.count != 1 || state.identityURL == nil)))
                 }
             }
         }
@@ -355,6 +426,7 @@ private enum AgePalette {
     static let stoneGray = Color(red: 135 / 255, green: 134 / 255, blue: 127 / 255)
     static let borderCream = Color(red: 240 / 255, green: 238 / 255, blue: 230 / 255)
     static let borderWarm = Color(red: 232 / 255, green: 230 / 255, blue: 220 / 255)
+    static let error = Color(red: 181 / 255, green: 51 / 255, blue: 51 / 255)
 }
 
 private extension View {

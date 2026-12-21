@@ -17,6 +17,7 @@ final class AppState {
     var resultMessage: String?
     var isRunning = false
     var isDropTargeted = false
+    var environmentStatus = EnvironmentStatus.current
 
     private let pipeline = ArchivePipeline()
 
@@ -73,6 +74,10 @@ final class AppState {
         }
     }
 
+    func refreshEnvironment() {
+        environmentStatus = .current
+    }
+
     func removeInput(_ url: URL) {
         inputs.removeAll { $0 == url }
     }
@@ -104,6 +109,10 @@ final class AppState {
         errorMessage = nil
         resultMessage = nil
         do {
+            guard environmentStatus.allAvailable else {
+                let missing = environmentStatus.missingTools.map(\.displayName).joined(separator: "、")
+                throw AgeGUIError.toolMissing(missing)
+            }
             switch operation {
             case .encrypt:
                 guard !inputs.isEmpty else { throw AgeGUIError.noInputs }
