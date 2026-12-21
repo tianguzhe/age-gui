@@ -11,21 +11,22 @@ struct ArchiveView: View {
                 .ignoresSafeArea()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 14) {
                     header
-                    operationPicker
+                    workflowBar
                     dropZone
                     inputList
                     configuration
                     actionBar
                 }
-                .frame(maxWidth: 780)
-                .padding(.horizontal, 30)
-                .padding(.vertical, 26)
+                .frame(maxWidth: 820)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 20)
                 .frame(maxWidth: .infinity)
             }
+            .scrollIndicators(.hidden)
         }
-        .frame(minWidth: 700, idealWidth: 760, minHeight: 620, idealHeight: 760)
+        .frame(minWidth: 700, idealWidth: 820, minHeight: 560, idealHeight: 640)
         .tint(AgePalette.terracotta)
         .alert("无法完成操作", isPresented: Binding(
             get: { state.errorMessage != nil },
@@ -38,25 +39,25 @@ struct ArchiveView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: "archivebox.fill")
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(AgePalette.ivory)
-                .frame(width: 42, height: 42)
-                .background(AgePalette.terracotta, in: RoundedRectangle(cornerRadius: 12))
+                .frame(width: 38, height: 38)
+                .background(AgePalette.terracotta, in: RoundedRectangle(cornerRadius: 11))
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text("Age Archive")
-                    .font(.custom("Georgia", size: 27).weight(.medium))
+                    .font(.custom("Georgia", size: 24).weight(.medium))
                     .foregroundStyle(AgePalette.nearBlack)
                 Text(state.operation == .encrypt ? "把文件收进一份加密归档" : "从加密归档中安全取回文件")
-                    .font(.system(size: 14))
+                    .font(.system(size: 13))
                     .foregroundStyle(AgePalette.oliveGray)
             }
 
             Spacer(minLength: 12)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 environmentButton
                 if state.isRunning {
                     statusBadge(title: state.phase, systemImage: "arrow.triangle.2.circlepath")
@@ -83,44 +84,42 @@ struct ArchiveView: View {
     }
 
     private var environmentPopover: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 13) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("运行环境")
-                    .font(.custom("Georgia", size: 20).weight(.medium))
+                    .font(.custom("Georgia", size: 19).weight(.medium))
                     .foregroundStyle(AgePalette.nearBlack)
-                Text("加密和解密需要以下三个命令行工具。")
+                Text("加密和解密需要以下命令行工具。")
                     .font(.system(size: 12))
                     .foregroundStyle(AgePalette.oliveGray)
             }
 
             VStack(spacing: 0) {
                 ForEach(state.environmentStatus.tools) { status in
-                    HStack(spacing: 10) {
+                    HStack(spacing: 9) {
                         Image(systemName: status.isAvailable ? "checkmark.circle.fill" : "xmark.circle.fill")
                             .foregroundStyle(status.isAvailable ? AgePalette.terracotta : AgePalette.error)
                         Text(status.tool.displayName)
-                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(AgePalette.nearBlack)
                         Spacer(minLength: 8)
                         Text(status.path ?? "未找到")
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(status.isAvailable ? AgePalette.stoneGray : AgePalette.error)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 6)
                     if status.id != state.environmentStatus.tools.last?.id {
                         Divider().overlay(AgePalette.borderCream)
                     }
                 }
             }
 
-            Divider().overlay(AgePalette.borderCream)
-
             HStack(spacing: 8) {
                 Image(systemName: state.environmentStatus.allAvailable ? "checkmark.shield" : "info.circle")
                     .foregroundStyle(state.environmentStatus.allAvailable ? AgePalette.terracotta : AgePalette.oliveGray)
-                Text(state.environmentStatus.allAvailable ? "环境已就绪，可以开始操作。" : "请安装缺少的工具后重新检测。")
+                Text(state.environmentStatus.allAvailable ? "环境已就绪" : "请安装缺少的工具")
                     .font(.system(size: 12))
                     .foregroundStyle(AgePalette.oliveGray)
                 Spacer(minLength: 4)
@@ -129,18 +128,18 @@ struct ArchiveView: View {
                     .controlSize(.small)
             }
         }
-        .padding(18)
-        .frame(width: 350)
+        .padding(16)
+        .frame(width: 330)
         .background(AgePalette.ivory)
     }
 
-    private var operationPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private var workflowBar: some View {
+        HStack(spacing: 14) {
             Text("工作流")
                 .font(.system(size: 12, weight: .medium))
-                .tracking(0.4)
                 .foregroundStyle(AgePalette.stoneGray)
                 .textCase(.uppercase)
+                .tracking(0.4)
 
             Picker("工作流", selection: Binding(
                 get: { state.operation },
@@ -152,45 +151,52 @@ struct ArchiveView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .frame(width: 236)
+
+            Spacer()
         }
-        .ageCard()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(AgePalette.ivory, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).stroke(AgePalette.borderCream, lineWidth: 1) }
     }
 
     private var dropZone: some View {
-        VStack(spacing: 14) {
+        HStack(spacing: 16) {
             Image(systemName: state.isDropTargeted ? "arrow.down.circle.fill" : "tray.and.arrow.down.fill")
-                .font(.system(size: 34, weight: .medium))
+                .font(.system(size: 29, weight: .medium))
                 .foregroundStyle(state.isDropTargeted ? AgePalette.terracotta : AgePalette.oliveGray)
+                .frame(width: 42)
 
-            VStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(state.operation == .encrypt ? "拖入文件或文件夹" : "拖入 .age 归档文件")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(AgePalette.nearBlack)
-                Text(state.operation == .encrypt ? "支持多个项目，会自动打包为 tar.zst 后加密" : "随后选择对应的 age 私钥，文件会解压到独立文件夹")
-                    .font(.system(size: 13))
+                Text(state.operation == .encrypt ? "多个项目会自动打包为 tar.zst 后加密" : "选择对应的 age 私钥，文件会解压到独立文件夹")
+                    .font(.system(size: 12))
                     .foregroundStyle(AgePalette.oliveGray)
-                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
             }
 
-            Button {
-                state.chooseInputFiles()
-            } label: {
+            Spacer(minLength: 10)
+
+            Button { state.chooseInputFiles() } label: {
                 Label(state.operation == .encrypt ? "选择文件" : "选择归档", systemImage: "folder")
             }
             .buttonStyle(.bordered)
             .controlSize(.regular)
         }
-        .frame(maxWidth: .infinity, minHeight: 170)
+        .frame(maxWidth: .infinity, minHeight: 106)
         .padding(.horizontal, 18)
-        .background(state.isDropTargeted ? AgePalette.terracotta.opacity(0.10) : AgePalette.ivory, in: RoundedRectangle(cornerRadius: 16))
+        .background(state.isDropTargeted ? AgePalette.terracotta.opacity(0.10) : AgePalette.ivory, in: RoundedRectangle(cornerRadius: 14))
         .overlay {
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 14)
                 .stroke(
                     state.isDropTargeted ? AgePalette.terracotta : AgePalette.borderWarm,
                     style: StrokeStyle(lineWidth: state.isDropTargeted ? 2 : 1, dash: [7, 6])
                 )
         }
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
         .onDrop(of: [UTType.fileURL], isTargeted: $state.isDropTargeted) { providers in
             for provider in providers {
                 provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
@@ -203,16 +209,14 @@ struct ArchiveView: View {
     }
 
     private var inputList: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(state.operation == .encrypt ? "待打包内容" : "待解密归档")
-                        .font(.custom("Georgia", size: 20).weight(.medium))
-                        .foregroundStyle(AgePalette.nearBlack)
-                    Text(state.inputs.isEmpty ? "添加内容后会显示在这里" : "(state.inputs.count) 项已准备好")
-                        .font(.system(size: 12))
-                        .foregroundStyle(AgePalette.stoneGray)
-                }
+                Text(state.operation == .encrypt ? "待打包内容" : "待解密归档")
+                    .font(.custom("Georgia", size: 18).weight(.medium))
+                    .foregroundStyle(AgePalette.nearBlack)
+                Text(state.inputs.isEmpty ? "尚未添加" : "(state.inputs.count) 项")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AgePalette.stoneGray)
                 Spacer()
                 if !state.inputs.isEmpty {
                     Button("清空") { state.inputs.removeAll() }
@@ -222,97 +226,93 @@ struct ArchiveView: View {
             }
 
             if state.inputs.isEmpty {
-                Label("还没有添加内容", systemImage: "tray")
-                    .font(.system(size: 13))
+                Label("添加内容后会显示在这里", systemImage: "tray")
+                    .font(.system(size: 12))
                     .foregroundStyle(AgePalette.stoneGray)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 10)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(state.inputs.enumerated()), id: \.element) { index, url in
-                        HStack(spacing: 12) {
+                        HStack(spacing: 10) {
                             Image(systemName: url.hasDirectoryPath ? "folder.fill" : "doc.fill")
                                 .foregroundStyle(url.hasDirectoryPath ? AgePalette.terracotta : AgePalette.oliveGray)
-                                .frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(url.lastPathComponent)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(AgePalette.nearBlack)
-                                    .lineLimit(1)
-                                Text(url.deletingLastPathComponent().path)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(AgePalette.stoneGray)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            Spacer(minLength: 8)
-                            Button {
-                                state.removeInput(url)
-                            } label: {
+                                .frame(width: 20)
+                            Text(url.lastPathComponent)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(AgePalette.nearBlack)
+                                .lineLimit(1)
+                            Text(url.deletingLastPathComponent().path)
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundStyle(AgePalette.stoneGray)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 6)
+                            Button { state.removeInput(url) } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 10, weight: .semibold))
                             }
                             .buttonStyle(.borderless)
                             .foregroundStyle(AgePalette.stoneGray)
-                            .accessibilityLabel("移除 (url.lastPathComponent)")
+                            .accessibilityLabel("移除 \(url.lastPathComponent)")
                         }
-                        .padding(.vertical, 9)
-                        if index < state.inputs.count - 1 {
-                            Divider().overlay(AgePalette.borderCream)
-                        }
+                        .padding(.vertical, 4)
+                        if index < state.inputs.count - 1 { Divider().overlay(AgePalette.borderCream) }
                     }
                 }
             }
         }
-        .ageCard()
+        .padding(14)
+        .background(AgePalette.ivory, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).stroke(AgePalette.borderCream, lineWidth: 1) }
     }
 
     private var configuration: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(state.operation == .encrypt ? "加密设置" : "解密设置")
-                .font(.custom("Georgia", size: 20).weight(.medium))
+                .font(.custom("Georgia", size: 18).weight(.medium))
                 .foregroundStyle(AgePalette.nearBlack)
 
             if state.operation == .encrypt {
                 settingRow(label: "age 公钥", hint: "以 age1 开头") {
                     TextField("age1...", text: $state.recipient)
-                        .font(.system(size: 13, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .ageTextField()
                 }
             } else {
                 settingRow(label: "age 私钥", hint: "只读取本地文件") {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text(state.identityURL?.path ?? "未选择私钥文件")
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 11, design: .monospaced))
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .foregroundStyle(state.identityURL == nil ? AgePalette.stoneGray : AgePalette.nearBlack)
                         Spacer(minLength: 4)
                         Button("选择") { state.chooseIdentityFile() }
                             .buttonStyle(.bordered)
+                            .controlSize(.small)
                     }
                     .ageFieldSurface()
                 }
             }
 
-            settingRow(label: "输出目录", hint: state.operation == .decrypt ? "自动创建归档同名文件夹" : "归档会写入此目录") {
-                HStack(spacing: 10) {
+            settingRow(label: "输出目录", hint: state.operation == .decrypt ? "自动创建同名文件夹" : "归档写入此目录") {
+                HStack(spacing: 8) {
                     Text(state.outputFolder.path)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .foregroundStyle(AgePalette.nearBlack)
                     Spacer(minLength: 4)
                     Button("选择") { state.chooseOutputFolder() }
                         .buttonStyle(.bordered)
+                        .controlSize(.small)
                 }
                 .ageFieldSurface()
             }
 
             if state.operation == .decrypt, let extractionURL = state.extractionURL {
-                settingRow(label: "实际解压目录", hint: "完成后可在 Finder 中查看") {
+                settingRow(label: "实际解压目录", hint: "完成后可查看") {
                     Text(extractionURL.path)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .foregroundStyle(AgePalette.oliveGray)
@@ -321,96 +321,93 @@ struct ArchiveView: View {
             }
 
             if state.operation == .encrypt {
-                settingRow(label: "归档文件名", hint: "建议保留 .tar.zst.age") {
+                settingRow(label: "归档文件名", hint: "建议保留扩展名") {
                     TextField("archive.tar.zst.age", text: $state.outputName)
-                        .font(.system(size: 13, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .ageTextField()
                 }
             }
 
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 7) {
                 Image(systemName: "info.circle")
                     .foregroundStyle(AgePalette.terracotta)
-                Text(state.operation == .encrypt ? "通过 tar → zstd → age 流式处理，不会留下未加密的中间归档。" : "通过 age → zstd → tar 流式恢复，并解压到独立文件夹。")
-                    .font(.system(size: 12))
+                Text(state.operation == .encrypt ? "tar → zstd → age 流式处理，不留下未加密中间文件。" : "age → zstd → tar 流式恢复到独立文件夹。")
+                    .font(.system(size: 11))
                     .foregroundStyle(AgePalette.oliveGray)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 2)
         }
-        .ageCard()
+        .padding(14)
+        .background(AgePalette.ivory, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).stroke(AgePalette.borderCream, lineWidth: 1) }
     }
 
     private func settingRow(label: String, hint: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(AgePalette.charcoal)
-                Spacer()
                 Text(hint)
-                    .font(.system(size: 11))
+                    .font(.system(size: 10))
                     .foregroundStyle(AgePalette.stoneGray)
             }
+            .frame(width: 118, alignment: .leading)
             content()
         }
     }
 
     private var actionBar: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 9) {
             if let resultMessage = state.resultMessage {
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(AgePalette.terracotta)
                     Text(resultMessage)
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
                         .foregroundStyle(AgePalette.nearBlack)
-                        .lineLimit(2)
+                        .lineLimit(1)
                     Spacer(minLength: 8)
                     Button("在 Finder 中显示") { state.revealOutput() }
                         .buttonStyle(.borderless)
                         .foregroundStyle(AgePalette.terracotta)
                 }
-                .padding(14)
-                .background(AgePalette.terracotta.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                .padding(10)
+                .background(AgePalette.terracotta.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 if state.isRunning {
                     ProgressView(value: state.progress)
                         .progressViewStyle(.linear)
                     Text(state.phase)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                         .foregroundStyle(AgePalette.oliveGray)
-                        .frame(minWidth: 56, alignment: .trailing)
                     Button("取消") { state.cancel() }
                         .buttonStyle(.bordered)
+                        .controlSize(.small)
                         .keyboardShortcut(.cancelAction)
                 } else {
                     Spacer()
-                    Button {
-                        state.start()
-                    } label: {
+                    Button { state.start() } label: {
                         Label(state.operation == .encrypt ? "开始加密" : "开始解压", systemImage: state.operation == .encrypt ? "lock.fill" : "arrow.down.to.line")
-                            .frame(minWidth: 118)
+                            .frame(minWidth: 112)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(AgePalette.terracotta)
-                    .controlSize(.large)
+                    .controlSize(.regular)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!state.environmentStatus.allAvailable || (state.operation == .encrypt ? (state.inputs.isEmpty || state.recipient.isEmpty) : (state.inputs.count != 1 || state.identityURL == nil)))
                 }
             }
         }
-        .padding(.top, 2)
     }
 
     private func statusBadge(title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.system(size: 12, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(AgePalette.charcoal)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
             .background(AgePalette.sand, in: Capsule())
     }
 }
@@ -430,34 +427,20 @@ private enum AgePalette {
 }
 
 private extension View {
-    func ageCard() -> some View {
-        padding(20)
-            .background(AgePalette.ivory, in: RoundedRectangle(cornerRadius: 16))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(AgePalette.borderCream, lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(0.035), radius: 14, y: 5)
-    }
-
     func ageFieldSurface() -> some View {
-        padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(AgePalette.borderWarm, lineWidth: 1)
-            }
+        padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).stroke(AgePalette.borderWarm, lineWidth: 1) }
     }
 
     func ageTextField() -> some View {
         textFieldStyle(.plain)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(AgePalette.borderWarm, lineWidth: 1)
-            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).stroke(AgePalette.borderWarm, lineWidth: 1) }
     }
 }
