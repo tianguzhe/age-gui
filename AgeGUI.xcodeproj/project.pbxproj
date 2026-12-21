@@ -14,6 +14,7 @@
 		A10AF5270FD0E1A583AECD8A /* AgeGUIError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B964F2DC93577D9833E8B7B /* AgeGUIError.swift */; };
 		E8D6003C547DA82F9430DE48 /* AgeGUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F94C3EA2C4E0B57F3BC50AD /* AgeGUITests.swift */; };
 		EC108201F770C726767515D6 /* ArchiveOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F140AD2532A1C8161180399 /* ArchiveOperation.swift */; };
+		F0C333072311BD080F3835A4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9133206451567214647929F5 /* Assets.xcassets */; };
 		F7C3CAC95F2C0D70C7A27429 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D7E3FA2A26419861FAE6872 /* AppState.swift */; };
 /* End PBXBuildFile section */
 
@@ -35,6 +36,7 @@
 		4B964F2DC93577D9833E8B7B /* AgeGUIError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeGUIError.swift; sourceTree = "<group>"; };
 		55E3CEA903A7217E36A0F32D /* AgeGUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AgeGUI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		66D871D95F4DDF65A19781D4 /* AgeGUIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeGUIApp.swift; sourceTree = "<group>"; };
+		9133206451567214647929F5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9C6D28B2ED21D6ACFF210689 /* AgeGUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgeGUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F70B8F7978D1A25A4EB1EE96 /* ToolLocator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolLocator.swift; sourceTree = "<group>"; };
 		FC8199E15717571FBF1BBF7B /* ArchivePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchivePipeline.swift; sourceTree = "<group>"; };
@@ -53,6 +55,7 @@
 			isa = PBXGroup;
 			children = (
 				565A7E08A8FFF3F3320221F3 /* App */,
+				7DC49FF4471F587E03921DD1 /* Resources */,
 				2A0B8821F4B5532153FD67BA /* Tests */,
 				7C34A3D07BE61BA8710E62DA /* Products */,
 			);
@@ -81,6 +84,14 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		7DC49FF4471F587E03921DD1 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				9133206451567214647929F5 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -89,6 +100,7 @@
 			buildConfigurationList = 0904DF41E54E8EE0D9077F27 /* Build configuration list for PBXNativeTarget "AgeGUI" */;
 			buildPhases = (
 				C6E0B03258B8BDEE329A6768 /* Sources */,
+				0F07897AF47A78560A116936 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -155,6 +167,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0F07897AF47A78560A116936 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F0C333072311BD080F3835A4 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		003AB725A244F4E8FB50F41E /* Sources */ = {
@@ -330,6 +353,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Age GUI";
+				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Age GUI.";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -371,6 +395,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Age GUI";
+				INFOPLIST_KEY_CFBundleIconName = AppIcon;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Age GUI.";
 				LD_RUNPATH_SEARCH_PATHS = (

@@ -21,12 +21,15 @@ targets:
     platform: macOS
     sources:
       - path: App
+      - path: Resources
+        buildPhase: resources
     info:
       path: Config/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.agegui.mac
         INFOPLIST_KEY_CFBundleDisplayName: Age GUI
+        INFOPLIST_KEY_CFBundleIconName: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © 2026 Age GUI.
         GENERATE_INFOPLIST_FILE: YES
