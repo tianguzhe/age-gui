@@ -77,7 +77,7 @@ xcodebuild \
 
 `.github/workflows/macos.yml` 会在推送、Pull Request 和手动触发时运行 SwiftFormat、XCTest 和 Universal Release 构建。构建完成后，ZIP 会作为 `AgeGUI-macOS` artifact 上传。
 
-推送形如 `v0.1.0` 的标签时，工作流还会创建 GitHub Release 并附加 ZIP 文件。
+推送形如 `v0.1.0` 的标签时，工作流也会运行同样的构建并上传 ZIP artifact。
 
 ## 安全说明
 
