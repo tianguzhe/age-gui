@@ -134,31 +134,39 @@ struct ArchiveView: View {
     }
 
     private var workflowBar: some View {
-        HStack(spacing: 14) {
-            Text("工作流")
+        HStack(spacing: 10) {
+            Text("操作")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(AgePalette.stoneGray)
                 .textCase(.uppercase)
                 .tracking(0.4)
 
-            Picker("工作流", selection: Binding(
-                get: { state.operation },
-                set: { state.setOperation($0) }
-            )) {
+            HStack(spacing: 2) {
                 ForEach(ArchiveOperation.allCases) { operation in
-                    Label(operation.title, systemImage: operation == .encrypt ? "lock.fill" : "lock.open.fill")
-                        .tag(operation)
+                    let isSelected = state.operation == operation
+                    Button {
+                        state.setOperation(operation)
+                    } label: {
+                        Label(operation.title, systemImage: operation == .encrypt ? "lock.fill" : "lock.open.fill")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(isSelected ? AgePalette.ivory : AgePalette.charcoal)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(isSelected ? AgePalette.terracotta : .clear, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(state.isRunning)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .pickerStyle(.segmented)
-            .frame(width: 236)
-
-            Spacer()
+            .padding(3)
+            .background(AgePalette.sand, in: RoundedRectangle(cornerRadius: 10))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(AgePalette.ivory, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).stroke(AgePalette.borderCream, lineWidth: 1) }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var dropZone: some View {
