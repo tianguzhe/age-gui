@@ -54,6 +54,10 @@ final class AppState {
         return nil
     }
 
+    /// Cheap format check shared by the inline field hint and `start()`; `age` itself
+    /// remains the authority on whether the key is actually usable.
+    var isRecipientFormatValid: Bool { recipient.hasPrefix("age1") && recipient.count > 20 }
+
     var operationTitle: String { operation == .encrypt ? "打包加密" : "解密解压" }
 
     func setOperation(_ operation: ArchiveOperation) {
@@ -134,7 +138,7 @@ final class AppState {
             switch operation {
             case .encrypt:
                 guard !inputs.isEmpty else { throw AgeGUIError.noInputs }
-                guard recipient.hasPrefix("age1"), recipient.count > 20 else { throw AgeGUIError.invalidRecipient }
+                guard isRecipientFormatValid else { throw AgeGUIError.invalidRecipient }
                 guard !FileManager.default.fileExists(atPath: outputURL.path) else {
                     throw AgeGUIError.outputAlreadyExists(outputURL)
                 }

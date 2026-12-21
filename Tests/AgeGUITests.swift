@@ -94,6 +94,19 @@ final class AgeGUITests: XCTestCase {
         XCTAssertEqual(state.startBlocker, "缺少 age，请查看环境检测")
     }
 
+    @MainActor
+    func testRecipientFormatCheckMatchesStartValidation() {
+        let state = AppState()
+
+        XCTAssertFalse(state.isRecipientFormatValid)
+        state.recipient = "age1short"
+        XCTAssertFalse(state.isRecipientFormatValid)
+        state.recipient = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA"
+        XCTAssertFalse(state.isRecipientFormatValid)
+        state.recipient = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"
+        XCTAssertTrue(state.isRecipientFormatValid)
+    }
+
     func testExtractionRejectsExistingDestination() throws {
         let ageKeygen = try resolveAgeKeygen()
         let ageKey = temporaryDirectory.appendingPathComponent("key.txt")
