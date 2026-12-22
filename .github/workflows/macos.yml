@@ -22,8 +22,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install build tools
-        run: brew install xcodegen swiftformat
+      # Without age the integration tests are skipped, so encryption would go untested.
+      - name: Install build and test tools
+        run: brew install xcodegen swiftformat age zstd
 
       - name: Check Swift formatting
         run: swiftformat App Tests --lint

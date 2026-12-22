@@ -258,6 +258,8 @@ final class AgeGUITests: XCTestCase {
     /// tar warns about each unreadable empty file (58 bytes) but still succeeds. 1500 of them overflow the 64 KB stderr
     /// pipe, which used to hang the run forever.
     func testManyWarningsDoNotBlockThePipeline() throws {
+        // Outside the assertion below, which would report the skip for a missing age as a failure.
+        let recipient = try recipient(of: makeKey())
         let source = temporaryDirectory.appendingPathComponent("source", isDirectory: true)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         for index in 0 ..< 1500 {
@@ -271,10 +273,11 @@ final class AgeGUITests: XCTestCase {
         let watchdog = DispatchWorkItem { pipeline.cancel() }
         DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: watchdog)
         defer { watchdog.cancel() }
-        XCTAssertNoThrow(try pipeline.run(inputs: [source], recipient: recipient(of: makeKey()), outputURL: output, progress: { _ in }))
+        XCTAssertNoThrow(try pipeline.run(inputs: [source], recipient: recipient, outputURL: output, progress: { _ in }))
     }
 
     func testRejectedRecipientIsBlamedOnAge() throws {
+        _ = try resolveAgeKeygen() // Skips when age is not installed.
         let source = try makeRandomFile("big", size: 8_000_000)
         let output = temporaryDirectory.appendingPathComponent("out.age")
         XCTAssertThrowsError(try ArchivePipeline().run(inputs: [source], recipient: "age1invalidinvalidinvalidinvalid", outputURL: output, progress: { _ in })) {
