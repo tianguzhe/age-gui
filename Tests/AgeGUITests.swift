@@ -126,6 +126,83 @@ final class AgeGUITests: XCTestCase {
         }
     }
 
+    // MARK: - Post-quantum keys and KeySentry
+
+    @MainActor
+    func testWrappedPostQuantumRecipientIsNormalized() {
+        let state = AppState()
+        state.recipient = " age1pq1qqqqqqqqqq\n  qqqqqqqqqqqq\r\n"
+        XCTAssertEqual(state.normalizedRecipient, "age1pq1qqqqqqqqqqqqqqqqqqqqqq")
+        XCTAssertTrue(state.isRecipientFormatValid)
+    }
+
+    func testLocalPostQuantumKeyWorksWithoutKeySentry() throws {
+        let key = temporaryDirectory.appendingPathComponent("pq.txt")
+        try run(resolveAgeKeygen(), arguments: ["-pq", "-o", key.path])
+        let encrypted = try encryptSample(to: key)
+        let output = temporaryDirectory.appendingPathComponent("out")
+        _ = try ArchivePipeline(locateKeySentryHelpers: { nil })
+            .extract(inputURL: encrypted, identityURL: key, outputFolder: output, progress: { _, _ in })
+        XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("sample.txt"), encoding: .utf8), "sample")
+    }
+
+    /// Runs the real age against a stand-in plugin that refuses, as KeySentry does when the user denies a request.
+    func testKeySentryRefusalIsShownAndRetryIsPossible() throws {
+        let key = temporaryDirectory.appendingPathComponent("pq.txt")
+        try run(resolveAgeKeygen(), arguments: ["-pq", "-o", key.path])
+        let encrypted = try encryptSample(to: key)
+        let handle = temporaryDirectory.appendingPathComponent("handle.txt")
+        try Data("AGE-PLUGIN-KEYSENTRY-1QQQQQQQQQQQQQQQQQQQQQQQQQQP4XERA\n".utf8)
+            .write(to: handle)
+        let helpers = temporaryDirectory.appendingPathComponent("Helpers", isDirectory: true)
+        try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
+        let plugin = helpers.appendingPathComponent(KeySentryPlugin.executableName)
+        let body = Data("已在 KeySentry 中拒绝解密请求".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
+        try Data("""
+        #!/bin/sh
+        while read -r line; do [ "$line" = "-> done" ] && break; done
+        read -r line
+        printf -- '-> error internal\\n\(body)\\n'
+        read -r line; read -r line
+        printf -- '-> done\\n\\n'
+
+        """.utf8).write(to: plugin)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: plugin.path)
+
+        let output = temporaryDirectory.appendingPathComponent("out")
+        let pipeline = ArchivePipeline(locateKeySentryHelpers: { helpers })
+        for _ in 0 ..< 2 {
+            XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, identityURL: handle, outputFolder: output, progress: { _, _ in })) {
+                XCTAssertEqual($0 as? AgeGUIError, .keySentryFailed("已在 KeySentry 中拒绝解密请求"))
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        }
+    }
+
+    func testDecryptionFailureMapping() {
+        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: no identity matched any of the recipients\nage: report x"),
+                       .noMatchingIdentity)
+        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: keysentry plugin: couldn't start plugin: \"keysentry\" plugin not found"),
+                       .keySentryNotInstalled)
+        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: something else\n"),
+                       .processFailed(tool: "age", message: "age: error: something else"))
+    }
+
+    func testPluginEnvironmentPutsKeySentryFirst() {
+        let environment = KeySentryPlugin.environment(helpers: URL(fileURLWithPath: "/K/Helpers"), base: ["PATH": "/usr/bin", "A": "b"])
+        XCTAssertEqual(environment, ["PATH": "/K/Helpers:/opt/homebrew/bin:/usr/local/bin:/usr/bin", "A": "b"])
+    }
+
+    private func encryptSample(to key: URL) throws -> URL {
+        let recipient = try XCTUnwrap(String(contentsOf: key, encoding: .utf8).split(separator: "\n")
+            .first { $0.hasPrefix("# public key:") }?.split(separator: " ").last)
+        let source = temporaryDirectory.appendingPathComponent("sample.txt")
+        try Data("sample".utf8).write(to: source)
+        let encrypted = temporaryDirectory.appendingPathComponent("sample.age")
+        _ = try ArchivePipeline().run(inputs: [source], recipient: String(recipient), outputURL: encrypted, progress: { _, _ in })
+        return encrypted
+    }
+
     private func resolveAgeKeygen() throws -> URL {
         for path in ["/opt/homebrew/bin/age-keygen", "/usr/local/bin/age-keygen", "/usr/bin/age-keygen"] {
             if FileManager.default.isExecutableFile(atPath: path) {

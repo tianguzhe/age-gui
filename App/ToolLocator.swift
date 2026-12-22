@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 enum ExternalTool: String, CaseIterable, Sendable {
     case tar
@@ -23,6 +23,25 @@ enum ExternalTool: String, CaseIterable, Sendable {
             return URL(fileURLWithPath: candidate)
         }
         throw AgeGUIError.toolMissing(rawValue)
+    }
+}
+
+/// KeySentry's age plugin, which lets a key handle file stand in for a private key file.
+enum KeySentryPlugin {
+    static let executableName = "age-plugin-keysentry"
+
+    /// Directory holding the plugin inside an installed KeySentry; nil when KeySentry is missing or too old to have it.
+    static func locate() -> URL? {
+        NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "app.keysentry.mac")
+            .map { $0.appendingPathComponent("Contents/Helpers", isDirectory: true) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.appendingPathComponent(executableName).path) }
+    }
+
+    /// Environment for the age child process. age finds plugins on PATH, and a GUI app inherits only the system
+    /// directories, so KeySentry's and Homebrew's are put in front.
+    static func environment(helpers: URL?, base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        let directories: [String?] = [helpers?.path, "/opt/homebrew/bin", "/usr/local/bin", base["PATH"] ?? "/usr/bin:/bin"]
+        return base.merging(["PATH": directories.compactMap(\.self).joined(separator: ":")]) { $1 }
     }
 }
 

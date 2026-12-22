@@ -8,6 +8,11 @@ struct ArchivePipelineResult: Sendable {
 final class ArchivePipeline: @unchecked Sendable {
     private let processLock = NSLock()
     private var processes: [Process] = []
+    private let locateKeySentryHelpers: @Sendable () -> URL?
+
+    init(locateKeySentryHelpers: @escaping @Sendable () -> URL? = KeySentryPlugin.locate) {
+        self.locateKeySentryHelpers = locateKeySentryHelpers
+    }
 
     func cancel() {
         processLock.lock()
@@ -138,6 +143,12 @@ final class ArchivePipeline: @unchecked Sendable {
             throw AgeGUIError.outputAlreadyExists(outputFolder)
         }
         try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: false)
+        var succeeded = false
+        defer {
+            // Otherwise a denied KeySentry approval would make every retry fail with "output exists".
+            // rmdir only removes an empty folder, so partially extracted files are never deleted.
+            if !succeeded { rmdir(outputFolder.path) }
+        }
 
         let tar = try ExternalTool.tar.resolve()
         let zstd = try ExternalTool.zstd.resolve()
@@ -148,6 +159,7 @@ final class ArchivePipeline: @unchecked Sendable {
         let ageProcess = Process()
         ageProcess.executableURL = age
         ageProcess.arguments = ["-d", "-i", identityURL.path, inputURL.path]
+        ageProcess.environment = KeySentryPlugin.environment(helpers: locateKeySentryHelpers())
         ageProcess.standardOutput = ageToZstd
         let ageError = Pipe()
         ageProcess.standardError = ageError
@@ -208,7 +220,7 @@ final class ArchivePipeline: @unchecked Sendable {
         let zstdMessage = String(decoding: zstdError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         let tarMessage = String(decoding: tarError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         guard ageProcess.terminationStatus == 0 else {
-            throw AgeGUIError.processFailed(tool: "age", message: ageMessage.trimmingCharacters(in: .whitespacesAndNewlines))
+            throw AgeGUIError.decryptionFailure(ageMessage: ageMessage)
         }
         guard zstdProcess.terminationStatus == 0 else {
             throw AgeGUIError.processFailed(tool: "zstd", message: zstdMessage.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -220,6 +232,7 @@ final class ArchivePipeline: @unchecked Sendable {
         progress(1, "完成")
         let attributes = try FileManager.default.attributesOfItem(atPath: inputURL.path)
         let byteCount = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        succeeded = true
         return ArchivePipelineResult(locationURL: outputFolder, byteCount: byteCount)
     }
 

@@ -32,7 +32,8 @@ struct SettingsPanel: View {
     private var encryptFields: some View {
         FieldGroup(label: "age 公钥", hint: recipientHint.text, hintColor: recipientHint.color) {
             HStack(spacing: 6) {
-                TextField("age1…", text: $state.recipient)
+                TextField("age1… 或 age1pq1…", text: $state.recipient, axis: .vertical)
+                    .lineLimit(1 ... 5)
                     .font(AgeFont.mono)
                     .textFieldStyle(.plain)
                     .focused($focusedField, equals: .recipient)
@@ -67,7 +68,7 @@ struct SettingsPanel: View {
 
     @ViewBuilder
     private var decryptFields: some View {
-        FieldGroup(label: "age 私钥", hint: "只读取本地文件") {
+        FieldGroup(label: "age 私钥", hint: "本地私钥或 KeySentry 句柄") {
             PathField(path: state.identityURL?.path, placeholder: "未选择私钥文件", symbol: "key") {
                 state.chooseIdentityFile()
             }
@@ -85,8 +86,8 @@ struct SettingsPanel: View {
     }
 
     private var recipientHint: (text: String, color: Color) {
-        if state.recipient.isEmpty { return ("以 age1 开头", AgePalette.textTertiary) }
-        if state.isRecipientFormatValid { return ("格式正确", AgePalette.success) }
+        if state.normalizedRecipient.isEmpty { return ("以 age1 开头，支持后量子公钥", AgePalette.textTertiary) }
+        if state.isRecipientFormatValid { return (state.normalizedRecipient.hasPrefix("age1pq1") ? "后量子公钥" : "格式正确", AgePalette.success) }
         return ("格式不完整", AgePalette.error)
     }
 }
@@ -190,7 +191,7 @@ private struct PipelineDiagram: View {
                         )
                 }
             }
-            Text(isEncrypt ? "流式处理，不落地任何未加密的中间文件" : "流式解密并解压，私钥仅由 age 读取")
+            Text(isEncrypt ? "流式处理，不落地任何未加密的中间文件" : "流式解密并解压，私钥仅由 age 或 KeySentry 使用")
                 .font(.system(size: 10))
                 .foregroundStyle(AgePalette.textTertiary)
         }

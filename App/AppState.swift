@@ -46,7 +46,7 @@ final class AppState {
         switch operation {
         case .encrypt:
             if inputs.isEmpty { return "请添加要打包的文件" }
-            if recipient.isEmpty { return "请填写 age 公钥" }
+            if normalizedRecipient.isEmpty { return "请填写 age 公钥" }
         case .decrypt:
             if inputs.count != 1 { return "请选择一个 .age 归档" }
             if identityURL == nil { return "请选择 age 私钥" }
@@ -56,7 +56,11 @@ final class AppState {
 
     /// Cheap format check shared by the inline field hint and `start()`; `age` itself
     /// remains the authority on whether the key is actually usable.
-    var isRecipientFormatValid: Bool { recipient.hasPrefix("age1") && recipient.count > 20 }
+    var isRecipientFormatValid: Bool { normalizedRecipient.hasPrefix("age1") && normalizedRecipient.count > 20 }
+
+    /// Post-quantum keys run to about 1960 characters and often arrive wrapped by mail or chat, so line breaks and
+    /// spaces are dropped; no age key contains any.
+    var normalizedRecipient: String { recipient.filter { !$0.isWhitespace } }
 
     var operationTitle: String { operation == .encrypt ? "打包加密" : "解密解压" }
 
@@ -121,6 +125,7 @@ final class AppState {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.prompt = "选择 age 私钥"
+        panel.message = "选择本地 age 私钥文件，或 KeySentry 导出的句柄文件"
         if panel.runModal() == .OK {
             identityURL = panel.url
         }
@@ -163,7 +168,7 @@ final class AppState {
         progress = 0
         phase = "准备中"
         let inputSnapshot = inputs
-        let recipientSnapshot = recipient
+        let recipientSnapshot = normalizedRecipient
         let identitySnapshot = identityURL
         let operationSnapshot = operation
         let outputSnapshot = outputURL
