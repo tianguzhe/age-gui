@@ -45,6 +45,21 @@ enum KeySentryPlugin {
     }
 }
 
+/// Where the private key for a decryption comes from.
+enum DecryptionKey: Equatable, Sendable {
+    /// KeySentry picks the matching key from its vault and asks the user, as an SSH agent does.
+    case keySentry
+    /// A local private key file (or a KeySentry handle file) chosen by the user.
+    case file(URL)
+
+    var ageArguments: [String] {
+        switch self {
+        case .keySentry: ["-j", "keysentry"]
+        case let .file(url): ["-i", url.path]
+        }
+    }
+}
+
 struct ExternalToolStatus: Identifiable, Sendable {
     let tool: ExternalTool
     let path: String?

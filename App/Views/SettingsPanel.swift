@@ -68,9 +68,21 @@ struct SettingsPanel: View {
 
     @ViewBuilder
     private var decryptFields: some View {
-        FieldGroup(label: "age 私钥", hint: "本地私钥或 KeySentry 句柄") {
-            PathField(path: state.identityURL?.path, placeholder: "未选择私钥文件", symbol: "key") {
-                state.chooseIdentityFile()
+        FieldGroup(label: "age 私钥", hint: state.usesKeySentry ? "无需选择文件" : "只读取本地文件") {
+            Picker("私钥来源", selection: $state.usesKeySentry) {
+                Text("KeySentry").tag(true)
+                Text("本地私钥文件").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if state.usesKeySentry {
+                Text("自动查找能解密的密钥，由 KeySentry 弹窗审批")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AgePalette.textSecondary)
+            } else {
+                PathField(path: state.identityURL?.path, placeholder: "未选择私钥文件", symbol: "key") {
+                    state.chooseIdentityFile()
+                }
             }
         }
 

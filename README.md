@@ -38,7 +38,7 @@ age-keygen -y key.txt
 
 ### 使用 KeySentry 中的密钥（可选）
 
-如果 age 私钥保存在 KeySentry 中，在 KeySentry 里导出句柄文件，解密时在“age 私钥”处选择它。句柄文件不含私钥，解密会由 KeySentry 弹窗审批。程序会自动找到 KeySentry 自带的插件，无需设置 `PATH`，但 KeySentry 需要正在运行。
+如果 age 私钥保存在 KeySentry 中，解密时把“age 私钥”设为 KeySentry 即可，不需要选择任何文件：KeySentry 会自动找出能解密的密钥，并弹窗审批。安装了支持 age 的 KeySentry 时默认使用这种方式。程序会自动找到 KeySentry 自带的插件，无需设置 `PATH`，但 KeySentry 需要正在运行。
 
 选择本地私钥文件的方式不变，也不需要安装 KeySentry。
 

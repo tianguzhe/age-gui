@@ -9,6 +9,7 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
     case toolMissing(String)
     case processFailed(tool: String, message: String)
     case noMatchingIdentity
+    case noMatchingKeySentryKey
     case keySentryNotInstalled
     case keySentryFailed(String)
     case cancelled
@@ -31,8 +32,10 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
             "\(tool) 执行失败：\(message)"
         case .noMatchingIdentity:
             "所选私钥无法解密此归档，请确认它与加密时使用的公钥对应。"
+        case .noMatchingKeySentryKey:
+            "KeySentry 中没有能解密此归档的 age 密钥。可以改用本地私钥文件。"
         case .keySentryNotInstalled:
-            "所选文件是 KeySentry 句柄，需要安装支持 age 的 KeySentry。也可以改选本地私钥文件。"
+            "找不到支持 age 的 KeySentry，请安装或更新后重试。也可以改用本地私钥文件。"
         case let .keySentryFailed(message):
             "\(message)。"
         case .cancelled:
@@ -42,10 +45,12 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
 
     /// Turns age's stderr after a failed decryption into something the user can act on. Unrecognised output is kept
     /// as is, so no information is lost when age changes its wording.
-    static func decryptionFailure(ageMessage: String) -> AgeGUIError {
+    static func decryptionFailure(ageMessage: String, key: DecryptionKey) -> AgeGUIError {
         let prefix = "age: error: "
         let error = ageMessage.split(whereSeparator: \.isNewline).first { $0.hasPrefix(prefix) }?.dropFirst(prefix.count) ?? ""
-        if error == "no identity matched any of the recipients" { return .noMatchingIdentity }
+        if error == "no identity matched any of the recipients" {
+            return key == .keySentry ? .noMatchingKeySentryKey : .noMatchingIdentity
+        }
         let pluginPrefix = "keysentry plugin: "
         if error.hasPrefix(pluginPrefix) {
             // KeySentry already words its own refusals (not running, denied, timed out, locked) in Chinese.

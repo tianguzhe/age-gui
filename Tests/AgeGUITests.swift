@@ -49,7 +49,7 @@ final class AgeGUITests: XCTestCase {
         try FileManager.default.createDirectory(at: extractionBase, withIntermediateDirectories: true)
         _ = try pipeline.extract(
             inputURL: encrypted,
-            identityURL: ageKey,
+            key: .file(ageKey),
             outputFolder: extractionFolder,
             progress: { _, _ in }
         )
@@ -86,6 +86,9 @@ final class AgeGUITests: XCTestCase {
         state.setOperation(.decrypt)
         XCTAssertEqual(state.startBlocker, "请选择一个 .age 归档")
         state.inputs = [URL(fileURLWithPath: "/tmp/a.age")]
+        state.usesKeySentry = true
+        XCTAssertNil(state.startBlocker, "KeySentry needs no file")
+        state.usesKeySentry = false
         XCTAssertEqual(state.startBlocker, "请选择 age 私钥")
         state.identityURL = URL(fileURLWithPath: "/tmp/key.txt")
         XCTAssertNil(state.startBlocker)
@@ -121,7 +124,7 @@ final class AgeGUITests: XCTestCase {
 
         let destination = temporaryDirectory.appendingPathComponent("archive", isDirectory: true)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, identityURL: ageKey, outputFolder: destination, progress: { _, _ in })) { error in
+        XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: .file(ageKey), outputFolder: destination, progress: { _, _ in })) { error in
             XCTAssertEqual(error as? AgeGUIError, .outputAlreadyExists(destination))
         }
     }
@@ -142,7 +145,7 @@ final class AgeGUITests: XCTestCase {
         let encrypted = try encryptSample(to: key)
         let output = temporaryDirectory.appendingPathComponent("out")
         _ = try ArchivePipeline(locateKeySentryHelpers: { nil })
-            .extract(inputURL: encrypted, identityURL: key, outputFolder: output, progress: { _, _ in })
+            .extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _, _ in })
         XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("sample.txt"), encoding: .utf8), "sample")
     }
 
@@ -171,8 +174,8 @@ final class AgeGUITests: XCTestCase {
 
         let output = temporaryDirectory.appendingPathComponent("out")
         let pipeline = ArchivePipeline(locateKeySentryHelpers: { helpers })
-        for _ in 0 ..< 2 {
-            XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, identityURL: handle, outputFolder: output, progress: { _, _ in })) {
+        for source in [DecryptionKey.file(handle), .keySentry] {
+            XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: source, outputFolder: output, progress: { _, _ in })) {
                 XCTAssertEqual($0 as? AgeGUIError, .keySentryFailed("已在 KeySentry 中拒绝解密请求"))
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
@@ -180,12 +183,19 @@ final class AgeGUITests: XCTestCase {
     }
 
     func testDecryptionFailureMapping() {
-        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: no identity matched any of the recipients\nage: report x"),
+        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: no identity matched any of the recipients\nage: report x", key: .file(URL(fileURLWithPath: "/k"))),
                        .noMatchingIdentity)
-        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: keysentry plugin: couldn't start plugin: \"keysentry\" plugin not found"),
+        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: keysentry plugin: couldn't start plugin: \"keysentry\" plugin not found", key: .file(URL(fileURLWithPath: "/k"))),
                        .keySentryNotInstalled)
-        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: something else\n"),
+        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: something else\n", key: .file(URL(fileURLWithPath: "/k"))),
                        .processFailed(tool: "age", message: "age: error: something else"))
+    }
+
+    func testKeySentryModePassesNoFile() {
+        XCTAssertEqual(DecryptionKey.keySentry.ageArguments, ["-j", "keysentry"])
+        XCTAssertEqual(DecryptionKey.file(URL(fileURLWithPath: "/k")).ageArguments, ["-i", "/k"])
+        XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: no identity matched any of the recipients", key: .keySentry),
+                       .noMatchingKeySentryKey)
     }
 
     func testPluginEnvironmentPutsKeySentryFirst() {

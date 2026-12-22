@@ -128,12 +128,12 @@ final class ArchivePipeline: @unchecked Sendable {
 
     func extract(
         inputURL: URL,
-        identityURL: URL,
+        key: DecryptionKey,
         outputFolder: URL,
         progress: @escaping @Sendable (Double, String) -> Void
     ) throws -> ArchivePipelineResult {
         guard FileManager.default.fileExists(atPath: inputURL.path) else { throw AgeGUIError.noInputs }
-        guard FileManager.default.fileExists(atPath: identityURL.path) else { throw AgeGUIError.invalidIdentity }
+        if case let .file(url) = key, !FileManager.default.fileExists(atPath: url.path) { throw AgeGUIError.invalidIdentity }
         let parentFolder = outputFolder.deletingLastPathComponent()
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: parentFolder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -158,7 +158,7 @@ final class ArchivePipeline: @unchecked Sendable {
         let zstdToTar = Pipe()
         let ageProcess = Process()
         ageProcess.executableURL = age
-        ageProcess.arguments = ["-d", "-i", identityURL.path, inputURL.path]
+        ageProcess.arguments = ["-d"] + key.ageArguments + [inputURL.path]
         ageProcess.environment = KeySentryPlugin.environment(helpers: locateKeySentryHelpers())
         ageProcess.standardOutput = ageToZstd
         let ageError = Pipe()
@@ -220,7 +220,7 @@ final class ArchivePipeline: @unchecked Sendable {
         let zstdMessage = String(decoding: zstdError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         let tarMessage = String(decoding: tarError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         guard ageProcess.terminationStatus == 0 else {
-            throw AgeGUIError.decryptionFailure(ageMessage: ageMessage)
+            throw AgeGUIError.decryptionFailure(ageMessage: ageMessage, key: key)
         }
         guard zstdProcess.terminationStatus == 0 else {
             throw AgeGUIError.processFailed(tool: "zstd", message: zstdMessage.trimmingCharacters(in: .whitespacesAndNewlines))

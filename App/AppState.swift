@@ -9,6 +9,8 @@ final class AppState {
     var inputs: [URL] = []
     var recipient = ""
     var identityURL: URL?
+    /// Automatic when KeySentry is installed, so nothing has to be picked; the local file stays one click away.
+    var usesKeySentry = KeySentryPlugin.locate() != nil
     var outputFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory())
     var outputName = "archive.tar.zst.age"
     var progress = 0.0
@@ -49,7 +51,7 @@ final class AppState {
             if normalizedRecipient.isEmpty { return "请填写 age 公钥" }
         case .decrypt:
             if inputs.count != 1 { return "请选择一个 .age 归档" }
-            if identityURL == nil { return "请选择 age 私钥" }
+            if decryptionKey == nil { return "请选择 age 私钥" }
         }
         return nil
     }
@@ -61,6 +63,8 @@ final class AppState {
     /// Post-quantum keys run to about 1960 characters and often arrive wrapped by mail or chat, so line breaks and
     /// spaces are dropped; no age key contains any.
     var normalizedRecipient: String { recipient.filter { !$0.isWhitespace } }
+
+    var decryptionKey: DecryptionKey? { usesKeySentry ? .keySentry : identityURL.map(DecryptionKey.file) }
 
     var operationTitle: String { operation == .encrypt ? "打包加密" : "解密解压" }
 
@@ -148,9 +152,11 @@ final class AppState {
                     throw AgeGUIError.outputAlreadyExists(outputURL)
                 }
             case .decrypt:
-                guard inputs.count == 1, let identityURL else { throw AgeGUIError.invalidIdentity }
+                guard inputs.count == 1, let decryptionKey else { throw AgeGUIError.invalidIdentity }
                 guard FileManager.default.fileExists(atPath: inputs[0].path) else { throw AgeGUIError.noInputs }
-                guard FileManager.default.fileExists(atPath: identityURL.path) else { throw AgeGUIError.invalidIdentity }
+                if case let .file(url) = decryptionKey, !FileManager.default.fileExists(atPath: url.path) {
+                    throw AgeGUIError.invalidIdentity
+                }
                 var isDirectory: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: outputFolder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
                     throw AgeGUIError.invalidOutputFolder
@@ -169,7 +175,7 @@ final class AppState {
         phase = "准备中"
         let inputSnapshot = inputs
         let recipientSnapshot = normalizedRecipient
-        let identitySnapshot = identityURL
+        let keySnapshot = decryptionKey
         let operationSnapshot = operation
         let outputSnapshot = outputURL
         let extractionSnapshot = extractionURL
@@ -194,7 +200,7 @@ final class AppState {
                     case .decrypt:
                         try pipelineSnapshot.extract(
                             inputURL: inputSnapshot[0],
-                            identityURL: identitySnapshot!,
+                            key: keySnapshot!,
                             outputFolder: extractionSnapshot!,
                             progress: { value, message in
                                 Task { @MainActor in
