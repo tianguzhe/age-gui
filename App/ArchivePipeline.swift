@@ -33,24 +33,28 @@ final class ArchivePipeline: @unchecked Sendable {
         return cancelRequested
     }
 
+    /// First name shared by two inputs. Every input lands at the top level of the archive, so on extraction the later
+    /// one would silently overwrite the earlier. Case and Unicode form are ignored, as the default macOS volume does.
+    static func duplicateName(in inputs: [URL]) -> String? {
+        var seen = Set<String>()
+        return inputs.map(\.lastPathComponent).first {
+            !seen.insert($0.precomposedStringWithCanonicalMapping.lowercased()).inserted
+        }
+    }
+
     func run(
         inputs: [URL],
         recipient: String,
         outputURL: URL,
-        progress: @escaping @Sendable (Double, String) -> Void
+        progress: @escaping @Sendable (String) -> Void
     ) throws -> ArchivePipelineResult {
         guard !inputs.isEmpty else { throw AgeGUIError.noInputs }
+        if let name = Self.duplicateName(in: inputs) { throw AgeGUIError.duplicateInputName(name) }
         guard recipient.hasPrefix("age1"), recipient.count > 20 else { throw AgeGUIError.invalidRecipient }
         guard !FileManager.default.fileExists(atPath: outputURL.path) else {
             throw AgeGUIError.outputAlreadyExists(outputURL)
         }
 
-        let tar = try ExternalTool.tar.resolve()
-        let zstd = try ExternalTool.zstd.resolve()
-        let age = try ExternalTool.age.resolve()
-
-        let tarToZstd = Pipe()
-        let zstdToAge = Pipe()
         var succeeded = false
         defer {
             if !succeeded {
@@ -58,85 +62,18 @@ final class ArchivePipeline: @unchecked Sendable {
             }
         }
 
-        let tarProcess = Process()
-        tarProcess.executableURL = tar
-        tarProcess.arguments = tarArguments(for: inputs)
-        tarProcess.standardOutput = tarToZstd
-        let tarError = Pipe()
-        tarProcess.standardError = tarError
-
-        let zstdProcess = Process()
-        zstdProcess.executableURL = zstd
-        zstdProcess.arguments = ["-T0", "-19", "-q", "-c"]
-        zstdProcess.standardInput = tarToZstd
-        zstdProcess.standardOutput = zstdToAge
-        let zstdError = Pipe()
-        zstdProcess.standardError = zstdError
-
-        let ageProcess = Process()
-        ageProcess.executableURL = age
-        ageProcess.arguments = ["-r", recipient, "-o", outputURL.path]
-        ageProcess.standardInput = zstdToAge
-        let ageError = Pipe()
-        ageProcess.standardError = ageError
-
-        processLock.lock()
-        processes = [tarProcess, zstdProcess, ageProcess]
-        cancelRequested = false
-        processLock.unlock()
-        defer {
-            processLock.lock()
-            processes.removeAll()
-            processLock.unlock()
+        let failure = try execute([
+            Stage(tool: .tar, arguments: tarArguments(for: inputs)),
+            // Level 19 took about 15 times as long as 10 on sample data for a roughly 15% smaller archive.
+            Stage(tool: .zstd, arguments: ["-T0", "-10", "-q", "-c"]),
+            Stage(tool: .age, arguments: ["-r", recipient, "-o", outputURL.path]),
+        ]) {
+            let written = Self.fileSize(at: outputURL) ?? 0
+            progress(written == 0 ? "正在打包并加密" : "正在打包并加密，已写入 \(ByteCountFormatter.string(fromByteCount: written, countStyle: .file))")
         }
+        if let failure { throw AgeGUIError.processFailed(tool: failure.tool.rawValue, message: failure.summary) }
 
-        progress(0.05, "正在启动加密管线")
-        do {
-            try tarProcess.run()
-            try zstdProcess.run()
-            try ageProcess.run()
-        } catch {
-            cancel()
-            throw error
-        }
-        progress(0.2, "正在打包并压缩")
-
-        while tarProcess.isRunning || zstdProcess.isRunning || ageProcess.isRunning {
-            // Again, for tools launched after the request; then wait for them to exit before cleaning up the output.
-            if isCancelled { cancel() }
-            if Task.isCancelled {
-                cancel()
-                throw AgeGUIError.cancelled
-            }
-            Thread.sleep(forTimeInterval: 0.1)
-            let phase = if ageProcess.isRunning {
-                0.7
-            } else if zstdProcess.isRunning {
-                0.5
-            } else {
-                0.35
-            }
-            progress(phase, "正在加密")
-        }
-
-        if isCancelled { throw AgeGUIError.cancelled }
-
-        let tarMessage = String(decoding: tarError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let zstdMessage = String(decoding: zstdError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let ageMessage = String(decoding: ageError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        guard tarProcess.terminationStatus == 0 else {
-            throw AgeGUIError.processFailed(tool: "tar", message: tarMessage.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        guard zstdProcess.terminationStatus == 0 else {
-            throw AgeGUIError.processFailed(tool: "zstd", message: zstdMessage.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        guard ageProcess.terminationStatus == 0 else {
-            throw AgeGUIError.processFailed(tool: "age", message: ageMessage.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-
-        let attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
-        let byteCount = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-        progress(1, "完成")
+        let byteCount = Self.fileSize(at: outputURL) ?? 0
         succeeded = true
         return ArchivePipelineResult(locationURL: outputURL, byteCount: byteCount)
     }
@@ -145,7 +82,7 @@ final class ArchivePipeline: @unchecked Sendable {
         inputURL: URL,
         key: DecryptionKey,
         outputFolder: URL,
-        progress: @escaping @Sendable (Double, String) -> Void
+        progress: @escaping @Sendable (String) -> Void
     ) throws -> ArchivePipelineResult {
         guard FileManager.default.fileExists(atPath: inputURL.path) else { throw AgeGUIError.noInputs }
         if case let .file(url) = key, !FileManager.default.fileExists(atPath: url.path) { throw AgeGUIError.invalidIdentity }
@@ -157,46 +94,108 @@ final class ArchivePipeline: @unchecked Sendable {
         guard !FileManager.default.fileExists(atPath: outputFolder.path) else {
             throw AgeGUIError.outputAlreadyExists(outputFolder)
         }
-        try FileManager.default.createDirectory(at: outputFolder, withIntermediateDirectories: false)
-        var succeeded = false
-        defer {
-            // Otherwise a denied KeySentry approval would make every retry fail with "output exists".
-            // rmdir only removes an empty folder, so partially extracted files are never deleted.
-            if !succeeded { rmdir(outputFolder.path) }
+
+        // Extract beside the destination and rename at the end, so the final name only ever holds a complete result and
+        // a failed run can be retried. The name is visible on purpose: a crash must not leave hidden plaintext behind.
+        let staging = parentFolder.appendingPathComponent(
+            "\(outputFolder.lastPathComponent).partial-\(UUID().uuidString.prefix(8))", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        do {
+            try extract(inputURL: inputURL, key: key, into: staging, progress: progress)
+            // Throws instead of replacing if something took the destination name in the meantime.
+            try FileManager.default.moveItem(at: staging, to: outputFolder)
+        } catch let error as AgeGUIError where error.keepsPartialOutput {
+            throw error
+        } catch {
+            do {
+                try FileManager.default.removeItem(at: staging)
+            } catch let cleanupError {
+                throw AgeGUIError.partialOutputKept(
+                    staging, reason: "\(error.localizedDescription)\n清理失败：\(cleanupError.localizedDescription)"
+                )
+            }
+            throw error
+        }
+        return ArchivePipelineResult(locationURL: outputFolder, byteCount: Self.fileSize(at: inputURL) ?? 0)
+    }
+
+    private func extract(
+        inputURL: URL,
+        key: DecryptionKey,
+        into staging: URL,
+        progress: @escaping @Sendable (String) -> Void
+    ) throws {
+        var waitsForApproval = key == .keySentry
+        let failure = try execute([
+            Stage(
+                tool: .age,
+                arguments: ["-d"] + key.ageArguments + [inputURL.path],
+                environment: KeySentryPlugin.environment(helpers: locateKeySentryHelpers())
+            ),
+            Stage(tool: .zstd, arguments: ["-d", "-q", "-c"]),
+            // Older versions stored absolute /Users/<user>/<folder>/ paths. Strip that legacy prefix on extraction.
+            Stage(tool: .tar, arguments: ["-xf", "-", "-C", staging.path, "-s", ",^Users/[^/]*/[^/]*/,,"]),
+        ]) {
+            // age emits nothing until KeySentry has released the key, so the first extracted file marks the approval.
+            if waitsForApproval { waitsForApproval = Self.isEmptyFolder(staging) }
+            progress(waitsForApproval ? "等待 KeySentry 授权…" : "正在解密并解压")
         }
 
-        let tar = try ExternalTool.tar.resolve()
-        let zstd = try ExternalTool.zstd.resolve()
-        let age = try ExternalTool.age.resolve()
+        switch failure?.tool {
+        case nil:
+            return
+        case .age:
+            throw AgeGUIError.decryptionFailure(ageMessage: failure?.message ?? "", key: key)
+        case .tar where !Self.isEmptyFolder(staging):
+            // age has not rejected the data; tar merely could not restore everything. Deleting what it did restore
+            // could leave the user with no way to get at the files.
+            throw AgeGUIError.partialOutputKept(staging, reason: "tar 执行失败：\(failure?.summary ?? "")")
+        case let tool?:
+            throw AgeGUIError.processFailed(tool: tool.rawValue, message: failure?.summary ?? "")
+        }
+    }
 
-        let ageToZstd = Pipe()
-        let zstdToTar = Pipe()
-        let ageProcess = Process()
-        ageProcess.executableURL = age
-        ageProcess.arguments = ["-d"] + key.ageArguments + [inputURL.path]
-        ageProcess.environment = KeySentryPlugin.environment(helpers: locateKeySentryHelpers())
-        ageProcess.standardOutput = ageToZstd
-        let ageError = Pipe()
-        ageProcess.standardError = ageError
+    // MARK: - Running tools
 
-        let zstdProcess = Process()
-        zstdProcess.executableURL = zstd
-        zstdProcess.arguments = ["-d", "-q", "-c"]
-        zstdProcess.standardInput = ageToZstd
-        zstdProcess.standardOutput = zstdToTar
-        let zstdError = Pipe()
-        zstdProcess.standardError = zstdError
+    private struct Stage {
+        let tool: ExternalTool
+        let arguments: [String]
+        var environment: [String: String]?
+    }
 
-        let tarProcess = Process()
-        tarProcess.executableURL = tar
-        // Older versions stored absolute /Users/<user>/<folder>/ paths. Strip that legacy prefix on extraction.
-        tarProcess.arguments = ["-xf", "-", "-C", outputFolder.path, "-s", ",^Users/[^/]*/[^/]*/,,"]
-        tarProcess.standardInput = zstdToTar
-        let tarError = Pipe()
-        tarProcess.standardError = tarError
+    private struct ToolFailure {
+        let tool: ExternalTool
+        let message: String
+
+        /// Short enough for an alert: tar prints one line per unreadable file.
+        var summary: String {
+            let lines = message.split(whereSeparator: \.isNewline)
+            return lines.prefix(5).joined(separator: "\n") + (lines.count > 5 ? "\n…" : "")
+        }
+    }
+
+    /// Runs the stages connected by pipes and waits until all of them have exited.
+    /// - Returns: the failure that caused the others, or nil when every tool succeeded.
+    /// - Throws: `AgeGUIError.cancelled` after `cancel()`, or the error that kept a tool from starting.
+    private func execute(_ stages: [Stage], onPoll: () -> Void) throws -> ToolFailure? {
+        let running = try stages.map { stage in
+            let process = Process()
+            process.executableURL = try stage.tool.resolve()
+            process.arguments = stage.arguments
+            if let environment = stage.environment { process.environment = environment }
+            let errors = ErrorOutput()
+            process.standardError = errors.pipe
+            return (tool: stage.tool, process: process, errors: errors)
+        }
+        for (upstream, downstream) in zip(running, running.dropFirst()) {
+            let pipe = Pipe()
+            upstream.process.standardOutput = pipe
+            downstream.process.standardInput = pipe
+        }
 
         processLock.lock()
-        processes = [ageProcess, zstdProcess, tarProcess]
+        processes = running.map(\.process)
         cancelRequested = false
         processLock.unlock()
         defer {
@@ -205,60 +204,87 @@ final class ArchivePipeline: @unchecked Sendable {
             processLock.unlock()
         }
 
-        progress(0.05, "正在启动解密管线")
+        var launchError: Error?
         do {
-            try ageProcess.run()
-            try zstdProcess.run()
-            try tarProcess.run()
+            for stage in running {
+                try stage.process.run()
+                stage.errors.startReading()
+            }
         } catch {
+            launchError = error
             cancel()
-            throw error
         }
-        progress(0.2, "正在解密并解压")
 
-        while ageProcess.isRunning || zstdProcess.isRunning || tarProcess.isRunning {
+        while running.contains(where: \.process.isRunning) {
             // Again, for tools launched after the request; then wait for them to exit before cleaning up the output.
             if isCancelled { cancel() }
-            if Task.isCancelled {
-                cancel()
-                throw AgeGUIError.cancelled
-            }
+            onPoll()
             Thread.sleep(forTimeInterval: 0.1)
-            let phase = if tarProcess.isRunning {
-                0.75
-            } else if zstdProcess.isRunning {
-                0.5
-            } else {
-                0.35
-            }
-            progress(phase, "正在解密并解压")
         }
 
+        if let launchError { throw launchError }
         if isCancelled { throw AgeGUIError.cancelled }
 
-        let ageMessage = String(decoding: ageError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let zstdMessage = String(decoding: zstdError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let tarMessage = String(decoding: tarError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        guard ageProcess.terminationStatus == 0 else {
-            throw AgeGUIError.decryptionFailure(ageMessage: ageMessage, key: key)
+        // When one tool stops, its neighbours fail too. A tool killed by SIGPIPE is always such a victim. Otherwise age
+        // comes first: tar reports a plain "Write error" when age rejects the key, and truncated input when decryption
+        // breaks off.
+        let failures = running.filter { $0.process.terminationReason != .exit || $0.process.terminationStatus != 0 }
+        let causes = failures.filter { $0.process.terminationReason != .uncaughtSignal || $0.process.terminationStatus != SIGPIPE }
+        let candidates = causes.isEmpty ? failures : causes
+        guard let culprit = [ExternalTool.age, .zstd, .tar].lazy.compactMap({ tool in candidates.first { $0.tool == tool } }).first else {
+            return nil
         }
-        guard zstdProcess.terminationStatus == 0 else {
-            throw AgeGUIError.processFailed(tool: "zstd", message: zstdMessage.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        guard tarProcess.terminationStatus == 0 else {
-            throw AgeGUIError.processFailed(tool: "tar", message: tarMessage.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-
-        progress(1, "完成")
-        let attributes = try FileManager.default.attributesOfItem(atPath: inputURL.path)
-        let byteCount = (attributes[.size] as? NSNumber)?.int64Value ?? 0
-        succeeded = true
-        return ArchivePipelineResult(locationURL: outputFolder, byteCount: byteCount)
+        let message = culprit.errors.text()
+        return ToolFailure(tool: culprit.tool, message: message.isEmpty ? "退出码 \(culprit.process.terminationStatus)" : message)
     }
 
     private func tarArguments(for inputs: [URL]) -> [String] {
         inputs.reduce(into: ["-cf", "-"]) { arguments, input in
-            arguments += ["-C", input.deletingLastPathComponent().path, input.lastPathComponent]
+            // Without "./", tar takes a name starting with "-" for an option and "@" for an archive to include.
+            arguments += ["-C", input.deletingLastPathComponent().path, "./" + input.lastPathComponent]
         }
+    }
+
+    private static func fileSize(at url: URL) -> Int64? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return (attributes?[.size] as? NSNumber)?.int64Value
+    }
+
+    private static func isEmptyFolder(_ url: URL) -> Bool {
+        (try? FileManager.default.contentsOfDirectory(atPath: url.path))?.isEmpty ?? true
+    }
+}
+
+/// Collects a tool's stderr while it runs. Reading only after exit would deadlock: once the pipe buffer is full, the
+/// tool blocks on its next message and never exits.
+private final class ErrorOutput: @unchecked Sendable {
+    let pipe = Pipe()
+    private static let sizeLimit = 64 * 1024
+    private let lock = NSLock()
+    private var data = Data()
+    private let finished = DispatchSemaphore(value: 0)
+
+    /// Call only after the process has started; the pipe never reaches its end otherwise.
+    func startReading() {
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            while true {
+                let chunk = pipe.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                lock.lock()
+                // Keep draining past the limit, but do not store it.
+                data.append(chunk.prefix(Self.sizeLimit - data.count))
+                lock.unlock()
+            }
+            finished.signal()
+        }
+    }
+
+    /// Call once, after the process has exited. The wait is bounded because a helper started by the tool may still hold
+    /// the pipe open.
+    func text() -> String {
+        _ = finished.wait(timeout: .now() + 2)
+        lock.lock()
+        defer { lock.unlock() }
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

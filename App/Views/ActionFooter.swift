@@ -26,21 +26,14 @@ struct ActionFooter: View {
 
     private var progress: some View {
         HStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.small)
             VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(state.phase)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AgePalette.textPrimary)
-                        .lineLimit(1)
-                    Spacer()
-                    Text(state.progress, format: .percent.precision(.fractionLength(0)))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(AgePalette.textSecondary)
-                        .contentTransition(.numericText())
-                }
-                ProgressView(value: state.progress)
+                Text(state.phase)
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(AgePalette.textPrimary)
+                    .lineLimit(1)
+                // Indeterminate: the tools report no total, so a percentage would be made up.
+                ProgressView()
                     .progressViewStyle(.linear)
             }
             Button("取消") { state.cancel() }

@@ -101,33 +101,29 @@ private struct EnvironmentPopover: View {
                 Text("运行环境")
                     .font(AgeFont.display(18))
                     .foregroundStyle(AgePalette.textPrimary)
-                Text("加密和解密需要以下命令行工具。")
+                Text("加密和解密需要 tar、zstd 和 age，KeySentry 可选。")
                     .font(.system(size: 12))
                     .foregroundStyle(AgePalette.textSecondary)
             }
 
             VStack(spacing: 0) {
                 ForEach(status.tools) { tool in
-                    HStack(spacing: 9) {
-                        Image(systemName: tool.isAvailable ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(tool.isAvailable ? AgePalette.success : AgePalette.error)
-                        Text(tool.tool.displayName)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(AgePalette.textPrimary)
-                        Spacer(minLength: 8)
-                        Text(tool.path ?? "未找到")
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(tool.isAvailable ? AgePalette.textTertiary : AgePalette.error)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    if tool.id != status.tools.last?.id {
-                        Divider().overlay(AgePalette.border)
-                    }
+                    EnvironmentRow(
+                        name: tool.tool.displayName,
+                        path: tool.path,
+                        missingText: "未找到",
+                        missingSymbol: "xmark.circle.fill",
+                        missingColor: AgePalette.error
+                    )
+                    Divider().overlay(AgePalette.border)
                 }
+                EnvironmentRow(
+                    name: "KeySentry",
+                    path: state.keySentryHelpers?.path,
+                    missingText: "未找到（可选）",
+                    missingSymbol: "minus.circle",
+                    missingColor: AgePalette.textTertiary
+                )
             }
             .background(AgePalette.field, in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AgePalette.border) }
@@ -153,5 +149,32 @@ private struct EnvironmentPopover: View {
         .padding(16)
         .frame(width: 340)
         .background(AgePalette.surface)
+    }
+}
+
+private struct EnvironmentRow: View {
+    let name: String
+    let path: String?
+    let missingText: String
+    let missingSymbol: String
+    let missingColor: Color
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: path == nil ? missingSymbol : "checkmark.circle.fill")
+                .foregroundStyle(path == nil ? missingColor : AgePalette.success)
+            Text(name)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(AgePalette.textPrimary)
+            Spacer(minLength: 8)
+            Text(path ?? missingText)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(path == nil ? missingColor : AgePalette.textTertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
     }
 }

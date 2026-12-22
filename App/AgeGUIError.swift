@@ -2,12 +2,15 @@ import Foundation
 
 enum AgeGUIError: LocalizedError, Sendable, Equatable {
     case noInputs
+    case duplicateInputName(String)
     case invalidRecipient
     case invalidIdentity
     case invalidOutputFolder
     case outputAlreadyExists(URL)
     case toolMissing(String)
     case processFailed(tool: String, message: String)
+    /// Extraction failed, but the files restored so far are still in this folder.
+    case partialOutputKept(URL, reason: String)
     case noMatchingIdentity
     case noMatchingKeySentryKey
     case keySentryNotInstalled
@@ -18,6 +21,8 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
         switch self {
         case .noInputs:
             "请先拖入至少一个文件或文件夹。"
+        case let .duplicateInputName(name):
+            "有多个项目都叫“\(name)”，解压时会互相覆盖。请重命名，或分开打包。"
         case .invalidRecipient:
             "请输入有效的 age 公钥，格式通常以 age1 开头。"
         case .invalidIdentity:
@@ -30,6 +35,8 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
             "找不到 \(tool)。请先安装 age 和 zstd，并确保它们位于 PATH 常见目录。"
         case let .processFailed(tool, message):
             "\(tool) 执行失败：\(message)"
+        case let .partialOutputKept(url, reason):
+            "\(reason)\n已解压的部分内容保留在：\(url.path)"
         case .noMatchingIdentity:
             "所选私钥无法解密此归档，请确认它与加密时使用的公钥对应。"
         case .noMatchingKeySentryKey:
@@ -41,6 +48,10 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
         case .cancelled:
             "任务已取消。"
         }
+    }
+
+    var keepsPartialOutput: Bool {
+        if case .partialOutputKept = self { true } else { false }
     }
 
     /// Turns age's stderr after a failed decryption into something the user can act on. Unrecognised output is kept

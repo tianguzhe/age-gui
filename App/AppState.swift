@@ -11,12 +11,14 @@ final class AppState {
     var identityURL: URL?
     /// Automatic when KeySentry is installed, so nothing has to be picked; the local file stays one click away.
     var usesKeySentry = KeySentryPlugin.locate() != nil
+    var keySentryHelpers = KeySentryPlugin.locate()
     var outputFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory())
     var outputName = "archive.tar.zst.age"
-    var progress = 0.0
     var phase = "等待文件"
     var errorMessage: String?
     var resultMessage: String?
+    /// What the last run produced; the settings may have been edited since.
+    var resultURL: URL?
     var isRunning = false
     var isDropTargeted = false
     var environmentStatus = EnvironmentStatus.current
@@ -48,6 +50,7 @@ final class AppState {
         switch operation {
         case .encrypt:
             if inputs.isEmpty { return "请添加要打包的文件" }
+            if let name = ArchivePipeline.duplicateName(in: inputs) { return "有重名项目“\(name)”，请重命名或分开打包" }
             if normalizedRecipient.isEmpty { return "请填写 age 公钥" }
         case .decrypt:
             if inputs.count != 1 { return "请选择一个 .age 归档" }
@@ -106,6 +109,7 @@ final class AppState {
 
     func refreshEnvironment() {
         environmentStatus = .current
+        keySentryHelpers = KeySentryPlugin.locate()
     }
 
     func removeInput(_ url: URL) {
@@ -171,7 +175,6 @@ final class AppState {
         }
 
         isRunning = true
-        progress = 0
         phase = "准备中"
         let inputSnapshot = inputs
         let recipientSnapshot = normalizedRecipient
@@ -190,11 +193,8 @@ final class AppState {
                             inputs: inputSnapshot,
                             recipient: recipientSnapshot,
                             outputURL: outputSnapshot,
-                            progress: { value, message in
-                                Task { @MainActor in
-                                    self.progress = value
-                                    self.phase = message
-                                }
+                            progress: { message in
+                                Task { @MainActor in self.phase = message }
                             }
                         )
                     case .decrypt:
@@ -202,16 +202,14 @@ final class AppState {
                             inputURL: inputSnapshot[0],
                             key: keySnapshot!,
                             outputFolder: extractionSnapshot!,
-                            progress: { value, message in
-                                Task { @MainActor in
-                                    self.progress = value
-                                    self.phase = message
-                                }
+                            progress: { message in
+                                Task { @MainActor in self.phase = message }
                             }
                         )
                     }
                 }.value
                 isRunning = false
+                resultURL = result.locationURL
                 if operationSnapshot == .encrypt {
                     resultMessage = "已生成 \(result.locationURL.lastPathComponent)，大小 \(ByteCountFormatter.string(fromByteCount: result.byteCount, countStyle: .file))"
                 } else {
@@ -235,7 +233,7 @@ final class AppState {
     }
 
     func revealOutput() {
-        let url = operation == .encrypt ? outputURL : (extractionURL ?? outputFolder)
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+        guard let resultURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([resultURL])
     }
 }

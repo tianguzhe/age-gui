@@ -75,10 +75,13 @@ struct SettingsPanel: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .onChange(of: state.usesKeySentry) { state.refreshEnvironment() }
             if state.usesKeySentry {
-                Text("自动查找能解密的密钥，由 KeySentry 弹窗审批")
+                let isInstalled = state.keySentryHelpers != nil
+                Text(isInstalled ? "自动查找能解密的密钥，由 KeySentry 弹窗审批" : "未找到支持 age 的 KeySentry，请安装或更新，或改用本地私钥文件")
                     .font(.system(size: 11))
-                    .foregroundStyle(AgePalette.textSecondary)
+                    .foregroundStyle(isInstalled ? AgePalette.textSecondary : AgePalette.error)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 PathField(path: state.identityURL?.path, placeholder: "未选择私钥文件", symbol: "key") {
                     state.chooseIdentityFile()

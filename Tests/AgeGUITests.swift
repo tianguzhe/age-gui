@@ -41,7 +41,7 @@ final class AgeGUITests: XCTestCase {
             inputs: [source],
             recipient: String(recipient),
             outputURL: encrypted,
-            progress: { _, _ in }
+            progress: { _ in }
         )
 
         let extractionBase = temporaryDirectory.appendingPathComponent("Downloads", isDirectory: true)
@@ -51,7 +51,7 @@ final class AgeGUITests: XCTestCase {
             inputURL: encrypted,
             key: .file(ageKey),
             outputFolder: extractionFolder,
-            progress: { _, _ in }
+            progress: { _ in }
         )
 
         let restored = extractionFolder.appendingPathComponent("source/nested/message.txt")
@@ -120,11 +120,11 @@ final class AgeGUITests: XCTestCase {
         try Data("existing destination".utf8).write(to: input)
         let encrypted = temporaryDirectory.appendingPathComponent("input.age")
         let pipeline = ArchivePipeline()
-        _ = try pipeline.run(inputs: [input], recipient: String(recipient), outputURL: encrypted, progress: { _, _ in })
+        _ = try pipeline.run(inputs: [input], recipient: String(recipient), outputURL: encrypted, progress: { _ in })
 
         let destination = temporaryDirectory.appendingPathComponent("archive", isDirectory: true)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: .file(ageKey), outputFolder: destination, progress: { _, _ in })) { error in
+        XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: .file(ageKey), outputFolder: destination, progress: { _ in })) { error in
             XCTAssertEqual(error as? AgeGUIError, .outputAlreadyExists(destination))
         }
     }
@@ -145,7 +145,7 @@ final class AgeGUITests: XCTestCase {
         let encrypted = try encryptSample(to: key)
         let output = temporaryDirectory.appendingPathComponent("out")
         _ = try ArchivePipeline(locateKeySentryHelpers: { nil })
-            .extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _, _ in })
+            .extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
         XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("sample.txt"), encoding: .utf8), "sample")
     }
 
@@ -175,7 +175,7 @@ final class AgeGUITests: XCTestCase {
         let output = temporaryDirectory.appendingPathComponent("out")
         let pipeline = ArchivePipeline(locateKeySentryHelpers: { helpers })
         for source in [DecryptionKey.file(handle), .keySentry] {
-            XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: source, outputFolder: output, progress: { _, _ in })) {
+            XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: source, outputFolder: output, progress: { _ in })) {
                 XCTAssertEqual($0 as? AgeGUIError, .keySentryFailed("已在 KeySentry 中拒绝解密请求"))
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
@@ -196,14 +196,16 @@ final class AgeGUITests: XCTestCase {
 
         let output = temporaryDirectory.appendingPathComponent("out")
         let pipeline = ArchivePipeline(locateKeySentryHelpers: { helpers })
+        let phases = PhaseRecorder()
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { pipeline.cancel() }
-        XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: .keySentry, outputFolder: output, progress: { _, _ in })) {
+        XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: .keySentry, outputFolder: output, progress: phases.record)) {
             XCTAssertEqual($0 as? AgeGUIError, .cancelled)
         }
+        XCTAssertEqual(phases.all, ["等待 KeySentry 授权…"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
 
         // A cancelled run must not affect the next one.
-        _ = try pipeline.extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _, _ in })
+        _ = try pipeline.extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
         XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("sample.txt"), encoding: .utf8), "sample")
     }
 
@@ -228,13 +230,161 @@ final class AgeGUITests: XCTestCase {
         XCTAssertEqual(environment, ["PATH": "/K/Helpers:/opt/homebrew/bin:/usr/local/bin:/usr/bin", "A": "b"])
     }
 
+    // MARK: - Failure handling
+
+    func testInputsWithTheSameNameAreRejected() throws {
+        let inputs = ["/a/Report.txt", "/b/other.txt", "/b/report.txt"].map { URL(fileURLWithPath: $0) }
+        XCTAssertEqual(ArchivePipeline.duplicateName(in: inputs), "report.txt")
+        XCTAssertNil(ArchivePipeline.duplicateName(in: Array(inputs.prefix(2))))
+        let output = temporaryDirectory.appendingPathComponent("out.age")
+        XCTAssertThrowsError(try ArchivePipeline().run(inputs: inputs, recipient: Self.unusedRecipient, outputURL: output, progress: { _ in })) {
+            XCTAssertEqual($0 as? AgeGUIError, .duplicateInputName("report.txt"))
+        }
+    }
+
+    func testNamesThatLookLikeTarArgumentsRoundTrip() throws {
+        let key = try makeKey()
+        let inputs = ["-dash", "@at"].map { temporaryDirectory.appendingPathComponent($0) }
+        for input in inputs {
+            try Data(input.lastPathComponent.utf8).write(to: input)
+        }
+        let encrypted = temporaryDirectory.appendingPathComponent("names.age")
+        let output = temporaryDirectory.appendingPathComponent("out")
+        _ = try ArchivePipeline().run(inputs: inputs, recipient: recipient(of: key), outputURL: encrypted, progress: { _ in })
+        _ = try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: output.path).sorted(), ["-dash", "@at"])
+    }
+
+    /// tar warns about each unreadable empty file (58 bytes) but still succeeds. 1500 of them overflow the 64 KB stderr
+    /// pipe, which used to hang the run forever.
+    func testManyWarningsDoNotBlockThePipeline() throws {
+        let source = temporaryDirectory.appendingPathComponent("source", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        for index in 0 ..< 1500 {
+            let file = source.appendingPathComponent(String(repeating: "n", count: 150) + "\(index)")
+            try Data().write(to: file)
+            XCTAssertEqual(chmod(file.path, 0), 0)
+        }
+        let pipeline = ArchivePipeline()
+        let output = temporaryDirectory.appendingPathComponent("out.age")
+        // Turns a regression into a failure instead of a hung test run.
+        let watchdog = DispatchWorkItem { pipeline.cancel() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: watchdog)
+        defer { watchdog.cancel() }
+        XCTAssertNoThrow(try pipeline.run(inputs: [source], recipient: recipient(of: makeKey()), outputURL: output, progress: { _ in }))
+    }
+
+    func testRejectedRecipientIsBlamedOnAge() throws {
+        let source = try makeRandomFile("big", size: 8_000_000)
+        let output = temporaryDirectory.appendingPathComponent("out.age")
+        XCTAssertThrowsError(try ArchivePipeline().run(inputs: [source], recipient: "age1invalidinvalidinvalidinvalid", outputURL: output, progress: { _ in })) {
+            guard case let .processFailed(tool, message) = $0 as? AgeGUIError else { return XCTFail("\($0)") }
+            XCTAssertEqual(tool, "age")
+            XCTAssertTrue(message.contains("malformed recipient"), message)
+        }
+    }
+
+    func testPayloadThatIsNotZstdIsBlamedOnZstd() throws {
+        let key = try makeKey()
+        let encrypted = temporaryDirectory.appendingPathComponent("raw.age")
+        try run(ExternalTool.age.resolve(), arguments: ["-r", recipient(of: key), "-o", encrypted.path, makeRandomFile("raw", size: 8_000_000).path])
+        let output = temporaryDirectory.appendingPathComponent("out")
+        XCTAssertThrowsError(try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })) {
+            guard case let .processFailed(tool, _) = $0 as? AgeGUIError else { return XCTFail("\($0)") }
+            XCTAssertEqual(tool, "zstd")
+        }
+        XCTAssertEqual(try partialFolders(), [])
+    }
+
+    func testDamagedArchiveLeavesNothingBehindAndCanBeRetried() throws {
+        let key = try makeKey()
+        let encrypted = temporaryDirectory.appendingPathComponent("damaged.age")
+        let inputs = try [makeRandomFile("1", size: 3_000_000), makeRandomFile("2", size: 3_000_000)]
+        _ = try ArchivePipeline().run(inputs: inputs, recipient: recipient(of: key), outputURL: encrypted, progress: { _ in })
+        let intact = try Data(contentsOf: encrypted)
+        try intact.prefix(4_000_000).write(to: encrypted)
+
+        let output = temporaryDirectory.appendingPathComponent("out")
+        XCTAssertThrowsError(try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })) {
+            guard case let .processFailed(tool, _) = $0 as? AgeGUIError else { return XCTFail("\($0)") }
+            XCTAssertEqual(tool, "age")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        XCTAssertEqual(try partialFolders(), [])
+
+        try intact.write(to: encrypted)
+        _ = try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
+        XCTAssertEqual(try Data(contentsOf: output.appendingPathComponent("2")), try Data(contentsOf: inputs[1]))
+    }
+
+    /// The encryption is intact but the tar inside is cut off: what could be restored must not be deleted.
+    func testFilesRestoredBeforeATarErrorAreKept() throws {
+        let key = try makeKey()
+        let tar = temporaryDirectory.appendingPathComponent("cut.tar")
+        let inputs = try [makeRandomFile("1", size: 1_000_000), makeRandomFile("2", size: 1_000_000)]
+        try run(ExternalTool.tar.resolve(), arguments: ["-cf", tar.path, "-C", temporaryDirectory.path, "1", "2"])
+        try Data(contentsOf: tar).prefix(1_500_000).write(to: tar)
+        let compressed = temporaryDirectory.appendingPathComponent("cut.tar.zst")
+        try run(ExternalTool.zstd.resolve(), arguments: ["-q", tar.path, "-o", compressed.path])
+        let encrypted = temporaryDirectory.appendingPathComponent("cut.age")
+        try run(ExternalTool.age.resolve(), arguments: ["-r", recipient(of: key), "-o", encrypted.path, compressed.path])
+
+        let output = temporaryDirectory.appendingPathComponent("out")
+        XCTAssertThrowsError(try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })) {
+            guard case let .partialOutputKept(folder, _) = $0 as? AgeGUIError else { return XCTFail("\($0)") }
+            XCTAssertEqual(try? Data(contentsOf: folder.appendingPathComponent("1")), try? Data(contentsOf: inputs[0]))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+    }
+
+    @MainActor
+    func testResultLocationSurvivesLaterEdits() async throws {
+        let state = AppState()
+        state.inputs = try [makeRandomFile("file", size: 1000)]
+        state.recipient = try recipient(of: makeKey())
+        state.outputFolder = temporaryDirectory
+        state.outputName = "first.age"
+        state.start()
+        for _ in 0 ..< 100 where state.isRunning {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertNil(state.errorMessage)
+        state.outputName = "second.age"
+        XCTAssertEqual(state.resultURL?.lastPathComponent, "first.age")
+    }
+
+    private static let unusedRecipient = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"
+
+    private func makeKey() throws -> URL {
+        let key = temporaryDirectory.appendingPathComponent("key-\(UUID().uuidString).txt")
+        try run(resolveAgeKeygen(), arguments: ["-o", key.path])
+        return key
+    }
+
+    private func recipient(of key: URL) throws -> String {
+        try String(XCTUnwrap(String(contentsOf: key, encoding: .utf8).split(separator: "\n")
+                .first { $0.hasPrefix("# public key:") }?.split(separator: " ").last))
+    }
+
+    private func makeRandomFile(_ name: String, size: Int) throws -> URL {
+        let url = temporaryDirectory.appendingPathComponent(name)
+        let handle = try FileHandle(forReadingFrom: URL(fileURLWithPath: "/dev/urandom"))
+        defer { try? handle.close() }
+        try XCTUnwrap(handle.read(upToCount: size)).write(to: url)
+        return url
+    }
+
+    private func partialFolders() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: temporaryDirectory.path).filter { $0.contains(".partial-") }
+    }
+
     private func encryptSample(to key: URL) throws -> URL {
         let recipient = try XCTUnwrap(String(contentsOf: key, encoding: .utf8).split(separator: "\n")
             .first { $0.hasPrefix("# public key:") }?.split(separator: " ").last)
         let source = temporaryDirectory.appendingPathComponent("sample.txt")
         try Data("sample".utf8).write(to: source)
         let encrypted = temporaryDirectory.appendingPathComponent("sample.age")
-        _ = try ArchivePipeline().run(inputs: [source], recipient: String(recipient), outputURL: encrypted, progress: { _, _ in })
+        _ = try ArchivePipeline().run(inputs: [source], recipient: String(recipient), outputURL: encrypted, progress: { _ in })
         return encrypted
     }
 
@@ -254,5 +404,22 @@ final class AgeGUITests: XCTestCase {
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)
+    }
+}
+
+private final class PhaseRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var phases: Set<String> = []
+
+    var all: Set<String> {
+        lock.lock()
+        defer { lock.unlock() }
+        return phases
+    }
+
+    @Sendable func record(_ phase: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        phases.insert(phase)
     }
 }
