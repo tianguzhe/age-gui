@@ -182,6 +182,31 @@ final class AgeGUITests: XCTestCase {
         }
     }
 
+    /// Cancelling while KeySentry waits for approval is the user's choice, not a failure of age.
+    func testCancellingWhileWaitingForApprovalReportsCancelled() throws {
+        let key = temporaryDirectory.appendingPathComponent("pq.txt")
+        try run(resolveAgeKeygen(), arguments: ["-pq", "-o", key.path])
+        let encrypted = try encryptSample(to: key)
+        let helpers = temporaryDirectory.appendingPathComponent("Helpers", isDirectory: true)
+        try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
+        let plugin = helpers.appendingPathComponent(KeySentryPlugin.executableName)
+        // Reads until age closes the pipe, like the real plugin waiting for an answer.
+        try Data("#!/bin/sh\ncat >/dev/null\n".utf8).write(to: plugin)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: plugin.path)
+
+        let output = temporaryDirectory.appendingPathComponent("out")
+        let pipeline = ArchivePipeline(locateKeySentryHelpers: { helpers })
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { pipeline.cancel() }
+        XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: .keySentry, outputFolder: output, progress: { _, _ in })) {
+            XCTAssertEqual($0 as? AgeGUIError, .cancelled)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+
+        // A cancelled run must not affect the next one.
+        _ = try pipeline.extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _, _ in })
+        XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("sample.txt"), encoding: .utf8), "sample")
+    }
+
     func testDecryptionFailureMapping() {
         XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: no identity matched any of the recipients\nage: report x", key: .file(URL(fileURLWithPath: "/k"))),
                        .noMatchingIdentity)

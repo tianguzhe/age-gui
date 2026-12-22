@@ -8,6 +8,7 @@ struct ArchivePipelineResult: Sendable {
 final class ArchivePipeline: @unchecked Sendable {
     private let processLock = NSLock()
     private var processes: [Process] = []
+    private var cancelRequested = false
     private let locateKeySentryHelpers: @Sendable () -> URL?
 
     init(locateKeySentryHelpers: @escaping @Sendable () -> URL? = KeySentryPlugin.locate) {
@@ -16,11 +17,20 @@ final class ArchivePipeline: @unchecked Sendable {
 
     func cancel() {
         processLock.lock()
+        cancelRequested = true
         let running = processes
         processLock.unlock()
         for process in running where process.isRunning {
             process.terminate()
         }
+    }
+
+    /// Whether the user cancelled the current run. The tools then exit with errors of their own, which must not be
+    /// reported as failures.
+    private var isCancelled: Bool {
+        processLock.lock()
+        defer { processLock.unlock() }
+        return cancelRequested
     }
 
     func run(
@@ -72,6 +82,7 @@ final class ArchivePipeline: @unchecked Sendable {
 
         processLock.lock()
         processes = [tarProcess, zstdProcess, ageProcess]
+        cancelRequested = false
         processLock.unlock()
         defer {
             processLock.lock()
@@ -91,6 +102,8 @@ final class ArchivePipeline: @unchecked Sendable {
         progress(0.2, "正在打包并压缩")
 
         while tarProcess.isRunning || zstdProcess.isRunning || ageProcess.isRunning {
+            // Again, for tools launched after the request; then wait for them to exit before cleaning up the output.
+            if isCancelled { cancel() }
             if Task.isCancelled {
                 cancel()
                 throw AgeGUIError.cancelled
@@ -105,6 +118,8 @@ final class ArchivePipeline: @unchecked Sendable {
             }
             progress(phase, "正在加密")
         }
+
+        if isCancelled { throw AgeGUIError.cancelled }
 
         let tarMessage = String(decoding: tarError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         let zstdMessage = String(decoding: zstdError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
@@ -182,6 +197,7 @@ final class ArchivePipeline: @unchecked Sendable {
 
         processLock.lock()
         processes = [ageProcess, zstdProcess, tarProcess]
+        cancelRequested = false
         processLock.unlock()
         defer {
             processLock.lock()
@@ -201,6 +217,8 @@ final class ArchivePipeline: @unchecked Sendable {
         progress(0.2, "正在解密并解压")
 
         while ageProcess.isRunning || zstdProcess.isRunning || tarProcess.isRunning {
+            // Again, for tools launched after the request; then wait for them to exit before cleaning up the output.
+            if isCancelled { cancel() }
             if Task.isCancelled {
                 cancel()
                 throw AgeGUIError.cancelled
@@ -215,6 +233,8 @@ final class ArchivePipeline: @unchecked Sendable {
             }
             progress(phase, "正在解密并解压")
         }
+
+        if isCancelled { throw AgeGUIError.cancelled }
 
         let ageMessage = String(decoding: ageError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         let zstdMessage = String(decoding: zstdError.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
