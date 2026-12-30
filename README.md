@@ -60,35 +60,29 @@ age-keygen -y key.txt
 
 项目使用 Swift 6、SwiftUI、XcodeGen 和严格并发检查。
 
-安装 XcodeGen 后运行完整构建。脚本会生成 Xcode 项目、运行 XCTest，并打包 Universal Release。
+先安装构建工具。
 
 ```bash
 brew install xcodegen swiftformat
-bash Scripts/build.sh
 ```
 
-输出文件位于 `dist/AgeGUI-macOS-universal.zip`。只编译不运行测试时，可以使用 `bash Scripts/build.sh --skip-tests`。
-
-单独运行测试。
+然后使用 `make` 命令。
 
 ```bash
-xcodegen generate
-xcodebuild \
-  -project AgeGUI.xcodeproj \
-  -scheme AgeGUI \
-  -configuration Debug \
-  -derivedDataPath .build/DerivedData \
-  -destination 'platform=macOS' \
-  CODE_SIGN_IDENTITY=- \
-  CODE_SIGNING_ALLOWED=NO \
-  test
+make          # 列出可用命令
+make lint     # 检查格式，不改文件
+make test     # 生成 Xcode 项目并运行 XCTest
+make package  # 打包 Universal Release
+make clean    # 删除构建产物
 ```
+
+`make package` 会清空 `dist/`，再写入 `AgeGUI-<版本>-macos-universal.zip` 和 `SHA256SUMS`。版本号只在 `project.yml` 的 `MARKETING_VERSION` 里修改。
 
 ## GitHub Actions
 
-`.github/workflows/macos.yml` 会在推送、Pull Request 和手动触发时运行 SwiftFormat、XCTest 和 Universal Release 构建。构建完成后，ZIP 会作为 `AgeGUI-macOS` artifact 上传。
+`.github/workflows/macos.yml` 会在推送到主分支、Pull Request 和手动触发时运行 `make lint`、`make test` 和 `make package`，并把 ZIP 作为 artifact 上传。
 
-推送形如 `v0.1.0` 的标签时，工作流也会运行同样的构建并上传 ZIP artifact。
+推送形如 `v0.1.0` 的标签时，检查通过后会把同一个 ZIP 和 `SHA256SUMS` 发布到 GitHub Releases。标签必须与 `project.yml` 中的版本号一致，否则不会发布。
 
 ## 安全说明
 

@@ -5,10 +5,11 @@ Age GUI 是一个 macOS SwiftUI 工具，使用 Swift 6 和 XcodeGen。
 ## 常用命令
 
 ```bash
-xcodegen generate
-xcodebuild -project AgeGUI.xcodeproj -scheme AgeGUI -configuration Debug -derivedDataPath .build/DerivedData build
-xcodebuild -project AgeGUI.xcodeproj -scheme AgeGUI -configuration Debug -derivedDataPath .build/DerivedData -destination 'platform=macOS' CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=NO test
-bash Scripts/build.sh
+make          # 列出可用命令
+make lint     # 检查格式，不改文件
+make test     # 生成 Xcode 项目并运行测试
+make package  # 打包 Universal Release 到 dist/
+make clean    # 删除构建产物
 ```
 
 ## 约定

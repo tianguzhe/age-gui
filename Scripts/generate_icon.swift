@@ -80,7 +80,7 @@ for y in [292, 350, 408] {
     )
 }
 
-// Lock shackle.
+/// Lock shackle.
 let shackle = NSBezierPath()
 shackle.move(to: NSPoint(x: 414, y: 574))
 shackle.line(to: NSPoint(x: 414, y: 646))
@@ -108,5 +108,6 @@ try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(
 guard let data = bitmap.representation(using: .png, properties: [:]) else {
     fatalError("Unable to encode icon PNG")
 }
+
 try data.write(to: outputURL)
 print("Generated \(outputURL.path)")

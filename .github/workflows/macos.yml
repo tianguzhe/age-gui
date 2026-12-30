@@ -2,40 +2,72 @@ name: macOS
 
 on:
   push:
-    branches:
-      - master
-      - main
-    tags:
-      - 'v*'
+    branches: [master, main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# New commits cancel older checks, but a release in progress is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   build:
-    name: Test and package
-    runs-on: macos-15
-
+    strategy:
+      matrix:
+        os: [macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Without age the integration tests are skipped, so encryption would go untested.
-      - name: Install build and test tools
-        run: brew install xcodegen swiftformat age zstd
+      - run: brew install xcodegen swiftformat age zstd
 
-      - name: Check Swift formatting
-        run: swiftformat App Tests --lint
+      - run: make lint
+      - run: make test
+      - run: make package
 
-      - name: Build and test
-        run: bash Scripts/build.sh
+      - name: Check that package names match the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          for file in dist/*; do
+            case "$file" in
+              dist/SHA256SUMS | *-"${GITHUB_REF_NAME#v}"-*) ;;
+              *) echo "$file does not match $GITHUB_REF_NAME" >&2; exit 1 ;;
+            esac
+          done
 
-      - name: Upload Universal ZIP
-        uses: actions/upload-artifact@v4
+      # The release job writes one SHA256SUMS for all packages.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: AgeGUI-macOS
-          path: dist/AgeGUI-macOS-universal.zip
+          name: dist-${{ matrix.os }}
+          path: |
+            dist/*
+            !dist/SHA256SUMS
           if-no-files-found: error
-          retention-days: 14
+
+  # Publishes the files built and tested above. Nothing is rebuilt here.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - run: cd dist && sha256sum -- * > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
