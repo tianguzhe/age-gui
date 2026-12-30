@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		13CD1E1088ED63A4877BB23D /* ActionFooter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1FDBF106D5AD77BA09D17D /* ActionFooter.swift */; };
+		31B71525FF8D220B0DBF83B9 /* AgeRecipient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73340938D0871D98EA066940 /* AgeRecipient.swift */; };
 		3A1E84E91743B07921615405 /* SettingsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1DA650DBACCDA063F7528B5 /* SettingsPanel.swift */; };
 		5C80E2BBDFDD4902917E2108 /* HeaderBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 892A8962B7CB02B477517C7F /* HeaderBar.swift */; };
 		6020186A6D4F426D231F92A5 /* ToolLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70B8F7978D1A25A4EB1EE96 /* ToolLocator.swift */; };
@@ -43,6 +44,7 @@
 		55E3CEA903A7217E36A0F32D /* AgeGUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AgeGUI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		66831FF6C1568FC3652A26CB /* SourcePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourcePanel.swift; sourceTree = "<group>"; };
 		66D871D95F4DDF65A19781D4 /* AgeGUIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeGUIApp.swift; sourceTree = "<group>"; };
+		73340938D0871D98EA066940 /* AgeRecipient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeRecipient.swift; sourceTree = "<group>"; };
 		892A8962B7CB02B477517C7F /* HeaderBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeaderBar.swift; sourceTree = "<group>"; };
 		9133206451567214647929F5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9C6D28B2ED21D6ACFF210689 /* AgeGUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AgeGUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -76,6 +78,7 @@
 			children = (
 				66D871D95F4DDF65A19781D4 /* AgeGUIApp.swift */,
 				4B964F2DC93577D9833E8B7B /* AgeGUIError.swift */,
+				73340938D0871D98EA066940 /* AgeRecipient.swift */,
 				1D7E3FA2A26419861FAE6872 /* AppState.swift */,
 				0F140AD2532A1C8161180399 /* ArchiveOperation.swift */,
 				FC8199E15717571FBF1BBF7B /* ArchivePipeline.swift */,
@@ -218,6 +221,7 @@
 				13CD1E1088ED63A4877BB23D /* ActionFooter.swift in Sources */,
 				9B565DEDD3FDAD9EA2D70406 /* AgeGUIApp.swift in Sources */,
 				A10AF5270FD0E1A583AECD8A /* AgeGUIError.swift in Sources */,
+				31B71525FF8D220B0DBF83B9 /* AgeRecipient.swift in Sources */,
 				F7C3CAC95F2C0D70C7A27429 /* AppState.swift in Sources */,
 				EC108201F770C726767515D6 /* ArchiveOperation.swift in Sources */,
 				8620C531AF2F53AABFD51DFC /* ArchivePipeline.swift in Sources */,

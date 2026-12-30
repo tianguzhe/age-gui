@@ -120,7 +120,7 @@ private struct EnvironmentPopover: View {
                 EnvironmentRow(
                     name: "KeySentry",
                     path: state.keySentryHelpers?.path,
-                    missingText: "未找到（可选）",
+                    missingText: "不可用（可选）",
                     missingSymbol: "minus.circle",
                     missingColor: AgePalette.textTertiary
                 )

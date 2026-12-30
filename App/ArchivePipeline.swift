@@ -68,7 +68,7 @@ final class ArchivePipeline: @unchecked Sendable {
         if let name = Self.input(containing: outputURL.deletingLastPathComponent(), in: inputs) {
             throw AgeGUIError.outputInsideInput(name)
         }
-        guard recipient.hasPrefix("age1"), recipient.count > 20 else { throw AgeGUIError.invalidRecipient }
+        guard AgeRecipientKind(recipient) != nil else { throw AgeGUIError.invalidRecipient }
         // Unlike fileExists, lstat also notices a broken link and a name too long for this file system. Either would
         // otherwise fail only at the final rename, after all the work.
         var info = stat()
@@ -110,6 +110,9 @@ final class ArchivePipeline: @unchecked Sendable {
     ) throws -> ArchivePipelineResult {
         guard FileManager.default.fileExists(atPath: inputURL.path) else { throw AgeGUIError.noInputs }
         if case let .file(url) = key, !FileManager.default.fileExists(atPath: url.path) { throw AgeGUIError.invalidIdentity }
+        // Checked right before use, as KeySentry may have changed since the app started.
+        let helpers = locateKeySentryHelpers()
+        if key == .keySentry, helpers == nil { throw AgeGUIError.keySentryUnavailable }
         let parentFolder = outputFolder.deletingLastPathComponent()
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: parentFolder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -125,7 +128,7 @@ final class ArchivePipeline: @unchecked Sendable {
         // Decrypted files must not be readable by other users of this Mac, even in a shared output folder.
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
-            try extract(inputURL: inputURL, key: key, into: staging, progress: progress)
+            try extract(inputURL: inputURL, key: key, helpers: helpers, into: staging, progress: progress)
             // Throws instead of replacing if something took the destination name in the meantime.
             try FileManager.default.moveItem(at: staging, to: outputFolder)
         } catch let error as AgeGUIError where error.keepsPartialOutput {
@@ -146,6 +149,7 @@ final class ArchivePipeline: @unchecked Sendable {
     private func extract(
         inputURL: URL,
         key: DecryptionKey,
+        helpers: URL?,
         into staging: URL,
         progress: @escaping @Sendable (String) -> Void
     ) throws {
@@ -154,7 +158,7 @@ final class ArchivePipeline: @unchecked Sendable {
             Stage(
                 tool: .age,
                 arguments: ["-d"] + key.ageArguments + [inputURL.path],
-                environment: KeySentryPlugin.environment(helpers: locateKeySentryHelpers())
+                environment: KeySentryPlugin.environment(helpers: helpers)
             ),
             Stage(tool: .zstd, arguments: ["-d", "-q", "-c"]),
             // Older versions stored absolute /Users/<user>/<folder>/ paths. Strip that legacy prefix on extraction.

@@ -16,7 +16,7 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
     case partialOutputKept(URL, reason: String)
     case noMatchingIdentity
     case noMatchingKeySentryKey
-    case keySentryNotInstalled
+    case keySentryUnavailable
     case keySentryFailed(String)
     case cancelled
 
@@ -27,7 +27,7 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
         case let .duplicateInputName(name):
             "有多个项目都叫“\(name)”，解压时会互相覆盖。请重命名，或分开打包。"
         case .invalidRecipient:
-            "请输入有效的 age 公钥，格式通常以 age1 开头。"
+            "age 公钥无效或不完整。请重新复制以 age1 开头的完整公钥。"
         case .invalidIdentity:
             "请选择存在的 age 私钥文件。"
         case .invalidOutputFolder:
@@ -50,8 +50,8 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
             "所选私钥无法解密此归档，请确认它与加密时使用的公钥对应。"
         case .noMatchingKeySentryKey:
             "KeySentry 中没有能解密此归档的 age 密钥。可以改用本地私钥文件。"
-        case .keySentryNotInstalled:
-            "找不到支持 age 的 KeySentry，请安装或更新后重试。也可以改用本地私钥文件。"
+        case .keySentryUnavailable:
+            "找不到可用的 KeySentry：可能未安装、版本过旧，或签名无效。请重新安装后重试，也可以改用本地私钥文件。"
         case let .keySentryFailed(message):
             "\(message)。"
         case .cancelled:
@@ -75,7 +75,7 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
         if error.hasPrefix(pluginPrefix) {
             // KeySentry already words its own refusals (not running, denied, timed out, locked) in Chinese.
             return error.contains("couldn't start plugin")
-                ? .keySentryNotInstalled : .keySentryFailed(String(error.dropFirst(pluginPrefix.count)))
+                ? .keySentryUnavailable : .keySentryFailed(String(error.dropFirst(pluginPrefix.count)))
         }
         return .processFailed(tool: "age", message: ageMessage.trimmingCharacters(in: .whitespacesAndNewlines))
     }

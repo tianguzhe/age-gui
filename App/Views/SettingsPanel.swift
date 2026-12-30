@@ -38,13 +38,13 @@ struct SettingsPanel: View {
                     .textFieldStyle(.plain)
                     .focused($focusedField, equals: .recipient)
                     .autocorrectionDisabled()
-                if state.isRecipientFormatValid {
+                if let kind = state.recipientKind, kind != .other {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(AgePalette.success)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .animation(.easeOut(duration: 0.15), value: state.isRecipientFormatValid)
+            .animation(.easeOut(duration: 0.15), value: state.recipientKind)
             .ageFieldSurface(focused: focusedField == .recipient)
         }
 
@@ -78,7 +78,7 @@ struct SettingsPanel: View {
             .onChange(of: state.usesKeySentry) { state.refreshEnvironment() }
             if state.usesKeySentry {
                 let isInstalled = state.keySentryHelpers != nil
-                Text(isInstalled ? "自动查找能解密的密钥，由 KeySentry 弹窗审批" : "未找到支持 age 的 KeySentry，请安装或更新，或改用本地私钥文件")
+                Text(isInstalled ? "自动查找能解密的密钥，由 KeySentry 弹窗审批" : "未找到可用的 KeySentry（未安装、版本过旧或签名无效），请重新安装，或改用本地私钥文件")
                     .font(.system(size: 11))
                     .foregroundStyle(isInstalled ? AgePalette.textSecondary : AgePalette.error)
                     .fixedSize(horizontal: false, vertical: true)
@@ -102,8 +102,12 @@ struct SettingsPanel: View {
 
     private var recipientHint: (text: String, color: Color) {
         if state.normalizedRecipient.isEmpty { return ("以 age1 开头，支持后量子公钥", AgePalette.textTertiary) }
-        if state.isRecipientFormatValid { return (state.normalizedRecipient.hasPrefix("age1pq1") ? "后量子公钥" : "格式正确", AgePalette.success) }
-        return ("格式不完整", AgePalette.error)
+        return switch state.recipientKind {
+        case .classic: ("标准公钥，校验通过", AgePalette.success)
+        case .postQuantum: ("后量子公钥，校验通过", AgePalette.success)
+        case .other: ("格式校验通过，需由 age 确认", AgePalette.textSecondary)
+        case nil: ("公钥无效或不完整", AgePalette.error)
+        }
     }
 }
 

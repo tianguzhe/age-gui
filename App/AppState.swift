@@ -10,8 +10,8 @@ final class AppState {
     var recipient = ""
     var identityURL: URL?
     /// Automatic when KeySentry is installed, so nothing has to be picked; the local file stays one click away.
-    var usesKeySentry = KeySentryPlugin.locate() != nil
-    var keySentryHelpers = KeySentryPlugin.locate()
+    var usesKeySentry: Bool
+    var keySentryHelpers: URL?
     var outputFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory())
     var outputName = "archive.tar.zst.age"
     var phase = "等待文件"
@@ -25,6 +25,13 @@ final class AppState {
 
     /// Replaced by every `start()`; see `ArchivePipeline`.
     private var pipeline = ArchivePipeline()
+
+    init() {
+        // Once only: checking the signature takes about 0.1 s.
+        let helpers = KeySentryPlugin.locate()
+        keySentryHelpers = helpers
+        usesKeySentry = helpers != nil
+    }
 
     var outputURL: URL { outputFolder.appendingPathComponent(outputName) }
 
@@ -58,18 +65,20 @@ final class AppState {
             if inputs.isEmpty { return "请添加要打包的文件" }
             if let name = ArchivePipeline.duplicateName(in: inputs) { return "有重名项目“\(name)”，请重命名或分开打包" }
             if normalizedRecipient.isEmpty { return "请填写 age 公钥" }
+            if recipientKind == nil { return "公钥无效或不完整" }
             if !isOutputNameValid { return "归档名不能为空，也不能包含“/”" }
             if let name = ArchivePipeline.input(containing: outputFolder, in: inputs) { return "输出目录在“\(name)”里面，请换一个" }
         case .decrypt:
             if inputs.count != 1 { return "请选择一个 .age 归档" }
+            if usesKeySentry, keySentryHelpers == nil { return "找不到可用的 KeySentry，请查看环境检测" }
             if decryptionKey == nil { return "请选择 age 私钥" }
         }
         return nil
     }
 
-    /// Cheap format check shared by the inline field hint and `start()`; `age` itself
+    /// Checksum and length check shared by the inline field hint and `start()`; `age` itself
     /// remains the authority on whether the key is actually usable.
-    var isRecipientFormatValid: Bool { normalizedRecipient.hasPrefix("age1") && normalizedRecipient.count > 20 }
+    var recipientKind: AgeRecipientKind? { AgeRecipientKind(normalizedRecipient) }
 
     /// Post-quantum keys run to about 1960 characters and often arrive wrapped by mail or chat, so line breaks and
     /// spaces are dropped; no age key contains any.
@@ -159,7 +168,7 @@ final class AppState {
             switch operation {
             case .encrypt:
                 guard !inputs.isEmpty else { throw AgeGUIError.noInputs }
-                guard isRecipientFormatValid else { throw AgeGUIError.invalidRecipient }
+                guard recipientKind != nil else { throw AgeGUIError.invalidRecipient }
                 guard isOutputNameValid else { throw AgeGUIError.invalidOutputName }
                 guard !FileManager.default.fileExists(atPath: outputURL.path) else {
                     throw AgeGUIError.outputAlreadyExists(outputURL)

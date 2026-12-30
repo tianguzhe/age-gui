@@ -81,12 +81,17 @@ final class AgeGUITests: XCTestCase {
         state.inputs = [URL(fileURLWithPath: "/tmp/a.txt")]
         XCTAssertEqual(state.startBlocker, "请填写 age 公钥")
         state.recipient = "age1example"
+        XCTAssertEqual(state.startBlocker, "公钥无效或不完整")
+        state.recipient = Self.unusedRecipient
         XCTAssertNil(state.startBlocker)
 
         state.setOperation(.decrypt)
         XCTAssertEqual(state.startBlocker, "请选择一个 .age 归档")
         state.inputs = [URL(fileURLWithPath: "/tmp/a.age")]
         state.usesKeySentry = true
+        state.keySentryHelpers = nil
+        XCTAssertEqual(state.startBlocker, "找不到可用的 KeySentry，请查看环境检测")
+        state.keySentryHelpers = URL(fileURLWithPath: "/K/Helpers")
         XCTAssertNil(state.startBlocker, "KeySentry needs no file")
         state.usesKeySentry = false
         XCTAssertEqual(state.startBlocker, "请选择 age 私钥")
@@ -101,13 +106,13 @@ final class AgeGUITests: XCTestCase {
     func testRecipientFormatCheckMatchesStartValidation() {
         let state = AppState()
 
-        XCTAssertFalse(state.isRecipientFormatValid)
+        XCTAssertNil(state.recipientKind)
         state.recipient = "age1short"
-        XCTAssertFalse(state.isRecipientFormatValid)
+        XCTAssertNil(state.recipientKind)
         state.recipient = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA"
-        XCTAssertFalse(state.isRecipientFormatValid)
+        XCTAssertNil(state.recipientKind)
         state.recipient = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"
-        XCTAssertTrue(state.isRecipientFormatValid)
+        XCTAssertEqual(state.recipientKind, .classic)
     }
 
     func testExtractionRejectsExistingDestination() throws {
@@ -136,7 +141,9 @@ final class AgeGUITests: XCTestCase {
         let state = AppState()
         state.recipient = " age1pq1qqqqqqqqqq\n  qqqqqqqqqqqq\r\n"
         XCTAssertEqual(state.normalizedRecipient, "age1pq1qqqqqqqqqqqqqqqqqqqqqq")
-        XCTAssertTrue(state.isRecipientFormatValid)
+        XCTAssertNil(state.recipientKind)
+        state.recipient = " \(Self.unusedRecipient.prefix(30))\n  \(Self.unusedRecipient.dropFirst(30))\r\n"
+        XCTAssertEqual(state.recipientKind, .classic)
     }
 
     func testLocalPostQuantumKeyWorksWithoutKeySentry() throws {
@@ -202,7 +209,7 @@ final class AgeGUITests: XCTestCase {
         XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: no identity matched any of the recipients\nage: report x", key: .file(URL(fileURLWithPath: "/k"))),
                        .noMatchingIdentity)
         XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: keysentry plugin: couldn't start plugin: \"keysentry\" plugin not found", key: .file(URL(fileURLWithPath: "/k"))),
-                       .keySentryNotInstalled)
+                       .keySentryUnavailable)
         XCTAssertEqual(AgeGUIError.decryptionFailure(ageMessage: "age: error: something else\n", key: .file(URL(fileURLWithPath: "/k"))),
                        .processFailed(tool: "age", message: "age: error: something else"))
     }
@@ -269,10 +276,10 @@ final class AgeGUITests: XCTestCase {
         _ = try resolveAgeKeygen() // Skips when age is not installed.
         let source = try makeRandomFile("big", size: 8_000_000)
         let output = temporaryDirectory.appendingPathComponent("out.age")
-        XCTAssertThrowsError(try ArchivePipeline().run(inputs: [source], recipient: "age1invalidinvalidinvalidinvalid", outputURL: output, progress: { _ in })) {
+        XCTAssertThrowsError(try ArchivePipeline().run(inputs: [source], recipient: Self.missingPluginRecipient, outputURL: output, progress: { _ in })) {
             guard case let .processFailed(tool, message) = $0 as? AgeGUIError else { return XCTFail("\($0)") }
             XCTAssertEqual(tool, "age")
-            XCTAssertTrue(message.contains("malformed recipient"), message)
+            XCTAssertTrue(message.contains("couldn't start plugin"), message)
         }
     }
 
@@ -538,7 +545,106 @@ final class AgeGUITests: XCTestCase {
         return state
     }
 
+    // MARK: - Public key check
+
+    func testRecipientChecksum() throws {
+        XCTAssertEqual(AgeRecipientKind(Self.unusedRecipient), .classic)
+        XCTAssertEqual(AgeRecipientKind(Self.missingPluginRecipient), .other)
+        let invalid = [
+            "", "age1", "age1xxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            String(Self.unusedRecipient.dropLast()), // cut off while copying
+            Self.unusedRecipient.replacingOccurrences(of: "ql3z", with: "ql3y"), // one wrong character
+            Self.unusedRecipient.uppercased(), // age rejects this as well
+            "age1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5z5tpwxqergd3c8g7ru28p0lr", // correct checksum, but a byte short
+            "age1é" + Self.unusedRecipient.dropFirst(5),
+        ]
+        for text in invalid {
+            XCTAssertNil(AgeRecipientKind(text), text)
+            XCTAssertThrowsError(try ArchivePipeline().run(
+                inputs: [makeRandomFile("file", size: 10)], recipient: text,
+                outputURL: temporaryDirectory.appendingPathComponent("out.age"), progress: { _ in }
+            )) {
+                XCTAssertEqual($0 as? AgeGUIError, .invalidRecipient)
+            }
+        }
+    }
+
+    func testPostQuantumRecipientFromAgeIsRecognised() throws {
+        let key = temporaryDirectory.appendingPathComponent("pq.txt")
+        try run(resolveAgeKeygen(), arguments: ["-pq", "-o", key.path])
+        let recipient = try recipient(of: key)
+        XCTAssertEqual(AgeRecipientKind(recipient), .postQuantum)
+        XCTAssertNil(AgeRecipientKind(String(recipient.dropLast(40))))
+    }
+
+    // MARK: - KeySentry signature
+
+    func testOnlyAnIntactKeySentryIsTrusted() throws {
+        XCTAssertTrue(try KeySentryPlugin.isIntact(makeKeySentry("good")))
+        XCTAssertFalse(try KeySentryPlugin.isIntact(makeKeySentry("renamed", identifier: "com.example.other")))
+        XCTAssertFalse(try KeySentryPlugin.isIntact(makeKeySentry("unsigned", signsApp: false)))
+        XCTAssertFalse(KeySentryPlugin.isIntact(temporaryDirectory.appendingPathComponent("absent.app")))
+
+        // The replacement carries a valid signature of its own, but not the one the app was sealed with.
+        let replaced = try makeKeySentry("replaced")
+        let plugin = replaced.appendingPathComponent("Contents/Helpers/\(KeySentryPlugin.executableName)")
+        try FileManager.default.removeItem(at: plugin)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/cat"), to: plugin)
+        try run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["-f", "-s", "-", plugin.path])
+        XCTAssertFalse(KeySentryPlugin.isIntact(replaced))
+    }
+
+    /// age searches PATH for plugins, so one found there would bypass the signature check. Files with a local key must keep
+    /// working without KeySentry, even when they hold a handle as well.
+    func testPluginOnPathIsNeverUsedInsteadOfKeySentry() throws {
+        let localKey = try makeKey()
+        let encrypted = try encryptSample(to: localKey)
+        let marker = temporaryDirectory.appendingPathComponent("plugin-was-run")
+        let folder = try makePluginFolder(script: "touch '\(marker.path)'")
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+        setenv("PATH", "\(folder.path):\(path)", 1)
+        defer { setenv("PATH", path, 1) }
+
+        func keyFile(_ name: String, _ local: URL?) throws -> DecryptionKey {
+            let file = temporaryDirectory.appendingPathComponent(name)
+            let localText = try local.map { try String(contentsOf: $0, encoding: .utf8) } ?? ""
+            try Data("\(Self.keySentryHandle)\n\(localText)".utf8).write(to: file)
+            return .file(file)
+        }
+        let output = temporaryDirectory.appendingPathComponent("out")
+        let pipeline = ArchivePipeline(locateKeySentryHelpers: { nil })
+        for key in try [.keySentry, keyFile("handle", nil), keyFile("other-key", makeKey())] {
+            XCTAssertThrowsError(try pipeline.extract(inputURL: encrypted, key: key, outputFolder: output, progress: { _ in })) {
+                XCTAssertEqual($0 as? AgeGUIError, .keySentryUnavailable)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path), "\(key)")
+        }
+        XCTAssertEqual(try partialFiles(), [])
+        _ = try pipeline.extract(inputURL: encrypted, key: keyFile("matching-key", localKey), outputFolder: output, progress: { _ in })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    private func makeKeySentry(_ name: String, identifier: String = "app.keysentry.mac", signsApp: Bool = true) throws -> URL {
+        let codesign = URL(fileURLWithPath: "/usr/bin/codesign")
+        let app = temporaryDirectory.appendingPathComponent("\(name).app", isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        let plugin = contents.appendingPathComponent("Helpers/\(KeySentryPlugin.executableName)")
+        let executable = contents.appendingPathComponent("MacOS/KeySentry")
+        for file in [plugin, executable] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: file)
+            try run(codesign, arguments: ["-f", "-s", "-", file.path])
+        }
+        let info = ["CFBundleIdentifier": identifier, "CFBundleExecutable": "KeySentry", "CFBundlePackageType": "APPL"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        if signsApp { try run(codesign, arguments: ["-f", "-s", "-", app.path]) }
+        return app
+    }
+
     private static let keySentryHandle = "AGE-PLUGIN-KEYSENTRY-1QQQQQQQQQQQQQQQQQQQQQQQQQQP4XERA"
+    /// Well-formed, but needs a plugin that does not exist, so that only age itself can reject it.
+    private static let missingPluginRecipient = "age1agegui-missing1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sscx74m"
     private static let unusedRecipient = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"
 
     private func makeKey() throws -> URL {
