@@ -6,7 +6,10 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
     case invalidRecipient
     case invalidIdentity
     case invalidOutputFolder
+    case invalidOutputName
+    case outputNameTooLong
     case outputAlreadyExists(URL)
+    case outputInsideInput(String)
     case toolMissing(String)
     case processFailed(tool: String, message: String)
     /// Extraction failed, but the files restored so far are still in this folder.
@@ -31,6 +34,12 @@ enum AgeGUIError: LocalizedError, Sendable, Equatable {
             "请选择存在的输出目录。"
         case let .outputAlreadyExists(url):
             "输出位置已存在：\(url.path)"
+        case .invalidOutputName:
+            "归档名不能为空，也不能包含“/”。"
+        case .outputNameTooLong:
+            "归档名太长，请缩短后重试。"
+        case let .outputInsideInput(name):
+            "输出目录在要打包的“\(name)”里面，归档会把自己也打包进去。请换一个输出目录。"
         case let .toolMissing(tool):
             "找不到 \(tool)。请先安装 age 和 zstd，并确保它们位于 PATH 常见目录。"
         case let .processFailed(tool, message):

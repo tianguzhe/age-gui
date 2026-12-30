@@ -155,22 +155,15 @@ final class AgeGUITests: XCTestCase {
         try run(resolveAgeKeygen(), arguments: ["-pq", "-o", key.path])
         let encrypted = try encryptSample(to: key)
         let handle = temporaryDirectory.appendingPathComponent("handle.txt")
-        try Data("AGE-PLUGIN-KEYSENTRY-1QQQQQQQQQQQQQQQQQQQQQQQQQQP4XERA\n".utf8)
-            .write(to: handle)
-        let helpers = temporaryDirectory.appendingPathComponent("Helpers", isDirectory: true)
-        try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
-        let plugin = helpers.appendingPathComponent(KeySentryPlugin.executableName)
+        try Data("\(Self.keySentryHandle)\n".utf8).write(to: handle)
         let body = Data("已在 KeySentry 中拒绝解密请求".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
-        try Data("""
-        #!/bin/sh
+        let helpers = try makePluginFolder(script: """
         while read -r line; do [ "$line" = "-> done" ] && break; done
         read -r line
         printf -- '-> error internal\\n\(body)\\n'
         read -r line; read -r line
         printf -- '-> done\\n\\n'
-
-        """.utf8).write(to: plugin)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: plugin.path)
+        """)
 
         let output = temporaryDirectory.appendingPathComponent("out")
         let pipeline = ArchivePipeline(locateKeySentryHelpers: { helpers })
@@ -187,12 +180,8 @@ final class AgeGUITests: XCTestCase {
         let key = temporaryDirectory.appendingPathComponent("pq.txt")
         try run(resolveAgeKeygen(), arguments: ["-pq", "-o", key.path])
         let encrypted = try encryptSample(to: key)
-        let helpers = temporaryDirectory.appendingPathComponent("Helpers", isDirectory: true)
-        try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
-        let plugin = helpers.appendingPathComponent(KeySentryPlugin.executableName)
         // Reads until age closes the pipe, like the real plugin waiting for an answer.
-        try Data("#!/bin/sh\ncat >/dev/null\n".utf8).write(to: plugin)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: plugin.path)
+        let helpers = try makePluginFolder(script: "cat >/dev/null")
 
         let output = temporaryDirectory.appendingPathComponent("out")
         let pipeline = ArchivePipeline(locateKeySentryHelpers: { helpers })
@@ -204,8 +193,8 @@ final class AgeGUITests: XCTestCase {
         XCTAssertEqual(phases.all, ["等待 KeySentry 授权…"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
 
-        // A cancelled run must not affect the next one.
-        _ = try pipeline.extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
+        // The archive is still readable afterwards.
+        _ = try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
         XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("sample.txt"), encoding: .utf8), "sample")
     }
 
@@ -296,7 +285,7 @@ final class AgeGUITests: XCTestCase {
             guard case let .processFailed(tool, _) = $0 as? AgeGUIError else { return XCTFail("\($0)") }
             XCTAssertEqual(tool, "zstd")
         }
-        XCTAssertEqual(try partialFolders(), [])
+        XCTAssertEqual(try partialFiles(), [])
     }
 
     func testDamagedArchiveLeavesNothingBehindAndCanBeRetried() throws {
@@ -313,7 +302,7 @@ final class AgeGUITests: XCTestCase {
             XCTAssertEqual(tool, "age")
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
-        XCTAssertEqual(try partialFolders(), [])
+        XCTAssertEqual(try partialFiles(), [])
 
         try intact.write(to: encrypted)
         _ = try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
@@ -327,10 +316,7 @@ final class AgeGUITests: XCTestCase {
         let inputs = try [makeRandomFile("1", size: 1_000_000), makeRandomFile("2", size: 1_000_000)]
         try run(ExternalTool.tar.resolve(), arguments: ["-cf", tar.path, "-C", temporaryDirectory.path, "1", "2"])
         try Data(contentsOf: tar).prefix(1_500_000).write(to: tar)
-        let compressed = temporaryDirectory.appendingPathComponent("cut.tar.zst")
-        try run(ExternalTool.zstd.resolve(), arguments: ["-q", tar.path, "-o", compressed.path])
-        let encrypted = temporaryDirectory.appendingPathComponent("cut.age")
-        try run(ExternalTool.age.resolve(), arguments: ["-r", recipient(of: key), "-o", encrypted.path, compressed.path])
+        let encrypted = try encryptTar(tar, to: key)
 
         let output = temporaryDirectory.appendingPathComponent("out")
         XCTAssertThrowsError(try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })) {
@@ -338,6 +324,43 @@ final class AgeGUITests: XCTestCase {
             XCTAssertEqual(try? Data(contentsOf: folder.appendingPathComponent("1")), try? Data(contentsOf: inputs[0]))
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+    }
+
+    /// The rule for old archives strips "Users/<user>/<folder>/" from names, but a link may legitimately point to such a path.
+    func testSymbolicLinkTargetsAreNotRewritten() throws {
+        let key = try makeKey()
+        let folder = temporaryDirectory.appendingPathComponent("Folder", isDirectory: true)
+        let target = "Users/team/docs/example.txt"
+        let file = folder.appendingPathComponent(target)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("example".utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("current").path, withDestinationPath: target)
+
+        let encrypted = temporaryDirectory.appendingPathComponent("links.age")
+        let output = temporaryDirectory.appendingPathComponent("out")
+        _ = try ArchivePipeline().run(inputs: [folder], recipient: recipient(of: key), outputURL: encrypted, progress: { _ in })
+        _ = try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
+        let link = output.appendingPathComponent("Folder/current")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), target)
+        XCTAssertEqual(try String(contentsOf: link, encoding: .utf8), "example")
+    }
+
+    /// Older versions stored paths from the root. Hard links refer to other names in the archive, so they need the same rule.
+    func testOldArchivesWithFullPathsStillExtract() throws {
+        let key = try makeKey()
+        let folder = temporaryDirectory.appendingPathComponent("Users/me/Desktop/Folder", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: folder.appendingPathComponent("a"))
+        try FileManager.default.linkItem(at: folder.appendingPathComponent("a"), to: folder.appendingPathComponent("b"))
+        let tar = temporaryDirectory.appendingPathComponent("old.tar")
+        try run(ExternalTool.tar.resolve(), arguments: ["-cf", tar.path, "-C", temporaryDirectory.path, "Users/me/Desktop/Folder"])
+        let encrypted = try encryptTar(tar, to: key)
+
+        let output = temporaryDirectory.appendingPathComponent("out")
+        _ = try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
+        for name in ["a", "b"] {
+            XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("Folder/\(name)"), encoding: .utf8), "old")
+        }
     }
 
     @MainActor
@@ -356,6 +379,166 @@ final class AgeGUITests: XCTestCase {
         XCTAssertEqual(state.resultURL?.lastPathComponent, "first.age")
     }
 
+    // MARK: - Protecting the user's files
+
+    /// Another program may save under the chosen name while encryption runs. That file must survive, and the run must
+    /// not claim success for it.
+    func testFileSavedUnderTheOutputNameIsKept() throws {
+        let recipient = try recipient(of: makeKey())
+        let source = try makeRandomFile("big", size: 20_000_000)
+        for cancels in [false, true] {
+            let output = temporaryDirectory.appendingPathComponent("out-\(cancels).age")
+            let pipeline = ArchivePipeline()
+            XCTAssertThrowsError(try pipeline.run(inputs: [source], recipient: recipient, outputURL: output, progress: { _ in
+                // Atomic, as editors save: this replaces whatever is there.
+                try? Data("someone else's".utf8).write(to: output, options: .atomic)
+                if cancels { pipeline.cancel() }
+            })) {
+                XCTAssertEqual($0 as? AgeGUIError, cancels ? .cancelled : .outputAlreadyExists(output))
+            }
+            XCTAssertEqual(try? String(contentsOf: output, encoding: .utf8), "someone else's")
+            XCTAssertEqual(try partialFiles(), [])
+        }
+    }
+
+    func testCancelBeforeTheToolsStartIsHonoured() throws {
+        let recipient = try recipient(of: makeKey())
+        let output = temporaryDirectory.appendingPathComponent("out.age")
+        let pipeline = ArchivePipeline()
+        pipeline.cancel()
+        XCTAssertThrowsError(try pipeline.run(inputs: [makeRandomFile("file", size: 1000)], recipient: recipient, outputURL: output, progress: { _ in })) {
+            XCTAssertEqual($0 as? AgeGUIError, .cancelled)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+    }
+
+    @MainActor
+    func testCancellingRightAfterStartThenStartingAgain() async throws {
+        let state = AppState()
+        state.inputs = try [makeRandomFile("file", size: 1000)]
+        state.recipient = try recipient(of: makeKey())
+        state.outputFolder = temporaryDirectory
+        for expected in ["已取消", "完成"] {
+            state.start()
+            if expected == "已取消" { state.cancel() }
+            for _ in 0 ..< 100 where state.isRunning {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTAssertNil(state.errorMessage)
+            XCTAssertEqual(state.phase, expected)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: state.outputURL.path), expected == "完成")
+        }
+    }
+
+    func testDecryptedFolderIsPrivateToTheUser() throws {
+        let key = try makeKey()
+        let output = temporaryDirectory.appendingPathComponent("out")
+        _ = try ArchivePipeline().extract(inputURL: encryptSample(to: key), key: .file(key), outputFolder: output, progress: { _ in })
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: output.path)[.posixPermissions] as? Int, 0o700)
+    }
+
+    @MainActor
+    func testOutputInsideAnInputIsRejected() throws {
+        let source = temporaryDirectory.appendingPathComponent("source", isDirectory: true)
+        let nested = source.appendingPathComponent("nested", isDirectory: true)
+        let sibling = temporaryDirectory.appendingPathComponent("source2", isDirectory: true)
+        let link = temporaryDirectory.appendingPathComponent("link")
+        for folder in [nested, sibling] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: nested)
+
+        let state = readyState()
+        state.inputs = [source]
+        for folder in [source, nested, link] {
+            state.outputFolder = folder
+            XCTAssertEqual(state.startBlocker, "输出目录在“source”里面，请换一个")
+            XCTAssertThrowsError(try ArchivePipeline().run(inputs: [source], recipient: Self.unusedRecipient, outputURL: state.outputURL, progress: { _ in })) {
+                XCTAssertEqual($0 as? AgeGUIError, .outputInsideInput("source"))
+            }
+        }
+        // The default macOS volume ignores case, so another spelling can still be the same folder.
+        let otherSpelling = temporaryDirectory.appendingPathComponent("SOURCE")
+        if FileManager.default.fileExists(atPath: otherSpelling.path) {
+            XCTAssertEqual(ArchivePipeline.input(containing: nested, in: [otherSpelling]), "SOURCE")
+        }
+        // "/tmp" is a link to this folder.
+        XCTAssertEqual(ArchivePipeline.input(containing: URL(fileURLWithPath: "/tmp"), in: [URL(fileURLWithPath: "/private/tmp")]), "tmp")
+        for folder in [temporaryDirectory, sibling] {
+            state.outputFolder = folder
+            XCTAssertNil(state.startBlocker)
+        }
+        // tar stores the link itself and does not descend into it.
+        state.inputs = [link]
+        state.outputFolder = nested
+        XCTAssertNil(state.startBlocker)
+    }
+
+    @MainActor
+    func testOutputNameMustStayInTheChosenFolder() throws {
+        let state = readyState()
+        state.inputs = try [makeRandomFile("file", size: 10)]
+        state.outputFolder = temporaryDirectory
+        for name in ["", "  ", "../escaped.age", "a/b.age"] {
+            state.outputName = name
+            XCTAssertEqual(state.startBlocker, "归档名不能为空，也不能包含“/”")
+            state.start()
+            XCTAssertFalse(state.isRunning)
+            XCTAssertEqual(state.errorMessage, AgeGUIError.invalidOutputName.localizedDescription)
+        }
+        state.outputName = "..notes.age"
+        XCTAssertNil(state.startBlocker)
+    }
+
+    /// Temporary names must not use up part of the 255 characters a file name may have.
+    func testLongestPossibleNamesRoundTrip() throws {
+        let key = try makeKey()
+        let source = try makeRandomFile("file", size: 10)
+        let name = String(repeating: "n", count: 251)
+        let encrypted = temporaryDirectory.appendingPathComponent(name + ".age")
+        let output = temporaryDirectory.appendingPathComponent(name + ".out")
+        _ = try ArchivePipeline().run(inputs: [source], recipient: recipient(of: key), outputURL: encrypted, progress: { _ in })
+        _ = try ArchivePipeline().extract(inputURL: encrypted, key: .file(key), outputFolder: output, progress: { _ in })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: output.appendingPathComponent("file").path))
+    }
+
+    /// Otherwise the problem would only surface at the final rename, after everything has been encrypted.
+    func testUnusableNameIsRejectedBeforeEncrypting() throws {
+        let source = try makeRandomFile("file", size: 10)
+        let tooLong = temporaryDirectory.appendingPathComponent(String(repeating: "n", count: 252) + ".age")
+        let brokenLink = temporaryDirectory.appendingPathComponent("link.age")
+        try FileManager.default.createSymbolicLink(atPath: brokenLink.path, withDestinationPath: "missing")
+        for (output, expected) in [(tooLong, AgeGUIError.outputNameTooLong), (brokenLink, .outputAlreadyExists(brokenLink))] {
+            XCTAssertThrowsError(try ArchivePipeline().run(inputs: [source], recipient: Self.unusedRecipient, outputURL: output, progress: { _ in
+                XCTFail("encryption started")
+            })) {
+                XCTAssertEqual($0 as? AgeGUIError, expected)
+            }
+        }
+    }
+
+    @MainActor
+    func testChoosingTheCurrentModeKeepsTheFiles() {
+        let state = AppState()
+        state.inputs = [URL(fileURLWithPath: "/tmp/a.txt")]
+        state.setOperation(.encrypt)
+        XCTAssertEqual(state.inputs.count, 1)
+        state.setOperation(.decrypt)
+        XCTAssertEqual(state.inputs, [])
+    }
+
+    /// Everything filled in except the inputs.
+    @MainActor
+    private func readyState() -> AppState {
+        let state = AppState()
+        state.environmentStatus = EnvironmentStatus(tools: ExternalTool.allCases.map {
+            ExternalToolStatus(tool: $0, path: "/usr/bin/\($0.rawValue)")
+        })
+        state.recipient = Self.unusedRecipient
+        return state
+    }
+
+    private static let keySentryHandle = "AGE-PLUGIN-KEYSENTRY-1QQQQQQQQQQQQQQQQQQQQQQQQQQP4XERA"
     private static let unusedRecipient = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"
 
     private func makeKey() throws -> URL {
@@ -377,7 +560,7 @@ final class AgeGUITests: XCTestCase {
         return url
     }
 
-    private func partialFolders() throws -> [String] {
+    private func partialFiles() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: temporaryDirectory.path).filter { $0.contains(".partial-") }
     }
 
@@ -389,6 +572,25 @@ final class AgeGUITests: XCTestCase {
         let encrypted = temporaryDirectory.appendingPathComponent("sample.age")
         _ = try ArchivePipeline().run(inputs: [source], recipient: String(recipient), outputURL: encrypted, progress: { _ in })
         return encrypted
+    }
+
+    /// For archives the pipeline itself would not produce.
+    private func encryptTar(_ tar: URL, to key: URL) throws -> URL {
+        let compressed = tar.appendingPathExtension("zst")
+        let encrypted = compressed.appendingPathExtension("age")
+        try run(ExternalTool.zstd.resolve(), arguments: ["-q", tar.path, "-o", compressed.path])
+        try run(ExternalTool.age.resolve(), arguments: ["-r", recipient(of: key), "-o", encrypted.path, compressed.path])
+        return encrypted
+    }
+
+    /// Folder with a shell script in place of KeySentry's plugin.
+    private func makePluginFolder(script: String) throws -> URL {
+        let folder = temporaryDirectory.appendingPathComponent("Helpers", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let plugin = folder.appendingPathComponent(KeySentryPlugin.executableName)
+        try Data("#!/bin/sh\n\(script)\n".utf8).write(to: plugin)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: plugin.path)
+        return folder
     }
 
     private func resolveAgeKeygen() throws -> URL {

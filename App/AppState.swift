@@ -23,9 +23,15 @@ final class AppState {
     var isDropTargeted = false
     var environmentStatus = EnvironmentStatus.current
 
-    private let pipeline = ArchivePipeline()
+    /// Replaced by every `start()`; see `ArchivePipeline`.
+    private var pipeline = ArchivePipeline()
 
     var outputURL: URL { outputFolder.appendingPathComponent(outputName) }
+
+    /// A "/" would place the archive outside the folder shown as the output folder.
+    private var isOutputNameValid: Bool {
+        !outputName.contains("/") && !outputName.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var extractionURL: URL? {
         guard let archiveURL = inputs.first else { return nil }
@@ -41,7 +47,7 @@ final class AppState {
     }
 
     /// First reason the start button is unavailable, shown next to it; nil when ready.
-    /// Mirrors only the cheap presence checks — `start()` still performs full validation.
+    /// Holds only checks cheap enough for every redraw. `start()` and the pipeline validate again, as files may change.
     var startBlocker: String? {
         if !environmentStatus.allAvailable {
             let missing = environmentStatus.missingTools.map(\.displayName).joined(separator: "、")
@@ -52,6 +58,8 @@ final class AppState {
             if inputs.isEmpty { return "请添加要打包的文件" }
             if let name = ArchivePipeline.duplicateName(in: inputs) { return "有重名项目“\(name)”，请重命名或分开打包" }
             if normalizedRecipient.isEmpty { return "请填写 age 公钥" }
+            if !isOutputNameValid { return "归档名不能为空，也不能包含“/”" }
+            if let name = ArchivePipeline.input(containing: outputFolder, in: inputs) { return "输出目录在“\(name)”里面，请换一个" }
         case .decrypt:
             if inputs.count != 1 { return "请选择一个 .age 归档" }
             if decryptionKey == nil { return "请选择 age 私钥" }
@@ -72,7 +80,7 @@ final class AppState {
     var operationTitle: String { operation == .encrypt ? "打包加密" : "解密解压" }
 
     func setOperation(_ operation: ArchiveOperation) {
-        guard !isRunning else { return }
+        guard !isRunning, operation != self.operation else { return }
         self.operation = operation
         inputs.removeAll()
         errorMessage = nil
@@ -152,6 +160,7 @@ final class AppState {
             case .encrypt:
                 guard !inputs.isEmpty else { throw AgeGUIError.noInputs }
                 guard isRecipientFormatValid else { throw AgeGUIError.invalidRecipient }
+                guard isOutputNameValid else { throw AgeGUIError.invalidOutputName }
                 guard !FileManager.default.fileExists(atPath: outputURL.path) else {
                     throw AgeGUIError.outputAlreadyExists(outputURL)
                 }
@@ -182,7 +191,8 @@ final class AppState {
         let operationSnapshot = operation
         let outputSnapshot = outputURL
         let extractionSnapshot = extractionURL
-        let pipelineSnapshot = pipeline
+        let pipelineSnapshot = ArchivePipeline()
+        pipeline = pipelineSnapshot
 
         Task {
             do {

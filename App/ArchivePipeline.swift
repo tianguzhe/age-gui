@@ -5,6 +5,8 @@ struct ArchivePipelineResult: Sendable {
     let byteCount: Int64
 }
 
+/// Cancelling is permanent, so use a new instance for every task. A request can then arrive at any time, even before the
+/// tools start, without being lost or reaching a later task.
 final class ArchivePipeline: @unchecked Sendable {
     private let processLock = NSLock()
     private var processes: [Process] = []
@@ -25,8 +27,7 @@ final class ArchivePipeline: @unchecked Sendable {
         }
     }
 
-    /// Whether the user cancelled the current run. The tools then exit with errors of their own, which must not be
-    /// reported as failures.
+    /// Whether the user cancelled. The tools then exit with errors of their own, which must not be reported as failures.
     private var isCancelled: Bool {
         processLock.lock()
         defer { processLock.unlock() }
@@ -42,6 +43,20 @@ final class ArchivePipeline: @unchecked Sendable {
         }
     }
 
+    /// Name of the input folder that contains `folder`. Writing the archive there would pack it into itself.
+    /// Compares the folders themselves rather than their paths, which may differ in case or Unicode form. Also runs
+    /// whenever the start button is drawn, so it costs only one `lstat` per input.
+    static func input(containing folder: URL, in inputs: [URL]) -> String? {
+        // Not resolvingSymlinksInPath(): it turns "/private/tmp" back into the link "/tmp".
+        guard let resolvedPath = realpath(folder.path, nil) else { return nil }
+        defer { free(resolvedPath) }
+        let resolved = URL(fileURLWithPath: String(cString: resolvedPath), isDirectory: true)
+        let ancestors = Set(sequence(first: resolved) { $0.path == "/" ? nil : $0.deletingLastPathComponent() }
+            .compactMap { FileID(path: $0.path) })
+        // An input that is itself a link never matches: tar stores the link and does not descend into it.
+        return inputs.first { FileID(path: $0.path).map(ancestors.contains) ?? false }?.lastPathComponent
+    }
+
     func run(
         inputs: [URL],
         recipient: String,
@@ -50,31 +65,40 @@ final class ArchivePipeline: @unchecked Sendable {
     ) throws -> ArchivePipelineResult {
         guard !inputs.isEmpty else { throw AgeGUIError.noInputs }
         if let name = Self.duplicateName(in: inputs) { throw AgeGUIError.duplicateInputName(name) }
+        if let name = Self.input(containing: outputURL.deletingLastPathComponent(), in: inputs) {
+            throw AgeGUIError.outputInsideInput(name)
+        }
         guard recipient.hasPrefix("age1"), recipient.count > 20 else { throw AgeGUIError.invalidRecipient }
-        guard !FileManager.default.fileExists(atPath: outputURL.path) else {
-            throw AgeGUIError.outputAlreadyExists(outputURL)
-        }
+        // Unlike fileExists, lstat also notices a broken link and a name too long for this file system. Either would
+        // otherwise fail only at the final rename, after all the work.
+        var info = stat()
+        if lstat(outputURL.path, &info) == 0 { throw AgeGUIError.outputAlreadyExists(outputURL) }
+        if errno == ENAMETOOLONG { throw AgeGUIError.outputNameTooLong }
 
-        var succeeded = false
-        defer {
-            if !succeeded {
-                try? FileManager.default.removeItem(at: outputURL)
-            }
-        }
+        // Write under a name of our own and rename at the end. Until then the final name may be taken by another program,
+        // whose file must be neither deleted nor mistaken for the archive.
+        let staging = Self.stagingURL(in: outputURL.deletingLastPathComponent(), isDirectory: false)
+        // After a successful rename there is nothing left to remove.
+        defer { try? FileManager.default.removeItem(at: staging) }
 
         let failure = try execute([
             Stage(tool: .tar, arguments: tarArguments(for: inputs)),
             // Level 19 took about 15 times as long as 10 on sample data for a roughly 15% smaller archive.
             Stage(tool: .zstd, arguments: ["-T0", "-10", "-q", "-c"]),
-            Stage(tool: .age, arguments: ["-r", recipient, "-o", outputURL.path]),
+            Stage(tool: .age, arguments: ["-r", recipient, "-o", staging.path]),
         ]) {
-            let written = Self.fileSize(at: outputURL) ?? 0
+            let written = Self.fileSize(at: staging) ?? 0
             progress(written == 0 ? "正在打包并加密" : "正在打包并加密，已写入 \(ByteCountFormatter.string(fromByteCount: written, countStyle: .file))")
         }
         if let failure { throw AgeGUIError.processFailed(tool: failure.tool.rawValue, message: failure.summary) }
 
-        let byteCount = Self.fileSize(at: outputURL) ?? 0
-        succeeded = true
+        let byteCount = Self.fileSize(at: staging) ?? 0
+        do {
+            // Throws instead of replacing an existing file.
+            try FileManager.default.moveItem(at: staging, to: outputURL)
+        } catch CocoaError.fileWriteFileExists {
+            throw AgeGUIError.outputAlreadyExists(outputURL)
+        }
         return ArchivePipelineResult(locationURL: outputURL, byteCount: byteCount)
     }
 
@@ -97,10 +121,9 @@ final class ArchivePipeline: @unchecked Sendable {
 
         // Extract beside the destination and rename at the end, so the final name only ever holds a complete result and
         // a failed run can be retried. The name is visible on purpose: a crash must not leave hidden plaintext behind.
-        let staging = parentFolder.appendingPathComponent(
-            "\(outputFolder.lastPathComponent).partial-\(UUID().uuidString.prefix(8))", isDirectory: true
-        )
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        let staging = Self.stagingURL(in: parentFolder, isDirectory: true)
+        // Decrypted files must not be readable by other users of this Mac, even in a shared output folder.
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
             try extract(inputURL: inputURL, key: key, into: staging, progress: progress)
             // Throws instead of replacing if something took the destination name in the meantime.
@@ -135,7 +158,8 @@ final class ArchivePipeline: @unchecked Sendable {
             ),
             Stage(tool: .zstd, arguments: ["-d", "-q", "-c"]),
             // Older versions stored absolute /Users/<user>/<folder>/ paths. Strip that legacy prefix on extraction.
-            Stage(tool: .tar, arguments: ["-xf", "-", "-C", staging.path, "-s", ",^Users/[^/]*/[^/]*/,,"]),
+            // "S" exempts the targets of symbolic links, which are not names in the archive.
+            Stage(tool: .tar, arguments: ["-xf", "-", "-C", staging.path, "-s", ",^Users/[^/]*/[^/]*/,,S"]),
         ]) {
             // age emits nothing until KeySentry has released the key, so the first extracted file marks the approval.
             if waitsForApproval { waitsForApproval = Self.isEmptyFolder(staging) }
@@ -196,7 +220,6 @@ final class ArchivePipeline: @unchecked Sendable {
 
         processLock.lock()
         processes = running.map(\.process)
-        cancelRequested = false
         processLock.unlock()
         defer {
             processLock.lock()
@@ -204,6 +227,7 @@ final class ArchivePipeline: @unchecked Sendable {
             processLock.unlock()
         }
 
+        if isCancelled { throw AgeGUIError.cancelled }
         var launchError: Error?
         do {
             for stage in running {
@@ -242,6 +266,24 @@ final class ArchivePipeline: @unchecked Sendable {
         inputs.reduce(into: ["-cf", "-"]) { arguments, input in
             // Without "./", tar takes a name starting with "-" for an option and "@" for an archive to include.
             arguments += ["-C", input.deletingLastPathComponent().path, "./" + input.lastPathComponent]
+        }
+    }
+
+    /// Fixed length, so that any name the user may choose for the result also works while it is being written.
+    private static func stagingURL(in folder: URL, isDirectory: Bool) -> URL {
+        folder.appendingPathComponent("AgeGUI.partial-\(UUID().uuidString.prefix(8))", isDirectory: isDirectory)
+    }
+
+    /// Identifies a file regardless of how its path is written. Does not follow links.
+    private struct FileID: Hashable {
+        let device: dev_t
+        let inode: ino_t
+
+        init?(path: String) {
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return nil }
+            device = info.st_dev
+            inode = info.st_ino
         }
     }
 
