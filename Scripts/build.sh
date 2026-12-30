@@ -59,6 +59,7 @@ xcodebuild \
   ONLY_ACTIVE_ARCH=NO \
   CODE_SIGN_IDENTITY="-" \
   CODE_SIGNING_ALLOWED=YES \
+  CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
   build
 
 APP_PATH="$ROOT/.build/DerivedData/Build/Products/Release/AgeGUI.app"
@@ -71,6 +72,12 @@ case "$ARCHITECTURES" in
   *) echo "Expected arm64 and x86_64, found: $ARCHITECTURES" >&2; exit 1 ;;
 esac
 codesign --verify --deep --strict "$APP_PATH"
+# Xcode adds get-task-allow by default. It lets other processes of the same user attach and read
+# private keys and plaintext from memory, so it must never ship.
+ENTITLEMENTS="$(codesign -d --entitlements - --xml "$APP_PATH" 2>/dev/null)"
+if [[ "$ENTITLEMENTS" == *com.apple.security.get-task-allow* ]]; then
+  echo "Debug entitlement get-task-allow found in $APP_PATH" >&2; exit 1
+fi
 
 # Read the version from the built App, so the file name always matches what is inside.
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
